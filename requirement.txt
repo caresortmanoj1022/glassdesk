@@ -1,0 +1,89 @@
+You are helping me build a shop management web app for an auto glass business
+(windshield replacement, rock chip repair, glass sales). It replaces a generic
+SaaS tool they use today. This is an original product: our own name, design
+and code. Do not imitate any existing product's UI, wording or branding.
+Working name: "GlassDesk" (placeholder, keep it in one config constant).
+
+
+## Business context
+- Client is in Alberta, Canada. Currency CAD, 5% GST, timezone America/Edmonton.
+- One location today, more planned. EVERYTHING is location-based: jobs,
+  calendar, stock, staff and reports are scoped to a location, and the owner
+  can see across all locations.
+- Customers are both retail walk-ins and business accounts (dealerships,
+  fleets). Business accounts pay many invoices with one payment and need
+  monthly statements and a PO number on each invoice.
+- The shop floor uses a shared iPad, so the UI must be tablet-first and touch
+  friendly; office staff use desktop.
+- About 1,850 historical jobs will be migrated later from CSV exports.
+
+## Core workflow
+Quote -> Scheduled -> In Progress -> Completed -> Invoiced -> Paid
+(also Cancelled). A job has: customer, vehicle (year/make/model/VIN), line
+items (services and parts, qty, unit price, taxable flag), schedule (start,
+end, drop-off flag, assigned employee), custom fields (customer GST number,
+PO number), notes, photos, and a PDF invoice.
+
+## Modules (full roadmap, for context)
+1. Auth, locations, users, roles (owner, manager, technician, shared device)
+2. Customers and vehicles
+3. Service and parts catalogue (price tiers, invoice disclaimer text)
+4. Quotes and jobs with the status pipeline above
+5. Calendar (day/week/month per location, drag to reschedule)
+6. Invoices and payments (manual methods; one payment across many invoices;
+   customer statements)
+7. Inventory: glass parts by part number, stock per location held as an
+   append-only movement ledger, adjustments, stock counts, low-stock alerts,
+   transfers between locations. Completing a job consumes the parts on it.
+8. Purchasing: suppliers, purchase orders, partial receiving
+9. QuickBooks Online (Canada) sync: customers, items, invoices, payments,
+   bills, tagged by location, via a background queue with a sync log and retry.
+   Our app is the source of truth for stock; QuickBooks receives accounting
+   entries only.
+10. Activity log, soft delete with restore, CSV export, reports
+
+## Tech stack
+- Monorepo with pnpm workspaces: apps/web, apps/api, packages/shared
+- Web: Next.js (App Router), TypeScript, Tailwind, shadcn/ui, TanStack Query
+- API: NestJS, TypeScript, Prisma, PostgreSQL
+- Queue: BullMQ + Redis (set up now, used from phase 9)
+- Auth: email + password with httpOnly session cookies, argon2 hashing
+- Validation: zod schemas in packages/shared, used by both web and api
+- Tests: Vitest for units, Playwright for a few end-to-end flows
+- Local dev: docker-compose for Postgres and Redis; .env.example, no secrets
+  committed
+
+## Engineering rules
+- Every business table has location_id (or is explicitly global, e.g.
+  customers) and every query is filtered by the user's permitted locations in
+  one central place, not ad hoc in each handler. Write tests proving a user
+  cannot read or write another location's data.
+- Money is stored as integer cents. Tax is calculated per line and stored on
+  the invoice, never recomputed from current rates.
+- Stock quantity is never edited directly; it is the sum of ledger movements.
+- Invoice and job numbers are sequential per business and never reused.
+- All state-changing actions write to an audit log (who, what, when, before,
+  after).
+- Soft delete with a deleted_at column on user-facing records.
+- Migrations only through Prisma migrate. Seed script with realistic fake
+  data: 2 locations, 5 users, 30 customers, 60 vehicles, 20 services, 100 jobs.
+
+## What to do in this session
+Step 1. Do not write code yet. Ask me any questions that would change the
+data model, then propose: the folder structure, the full Prisma schema for
+modules 1-6, and the list of API routes for phase 1. Wait for my approval.
+
+Step 2. After approval, create CLAUDE.md capturing the context, rules and
+commands above, plus docs/roadmap.md with the ten modules as phases.
+
+Step 3. Build phase 1 only: repo scaffold, docker-compose, Prisma schema and
+migrations, seed data, auth, locations, users and roles, the location
+switcher, and the app shell (sidebar navigation, tablet layout). Include
+tests for auth and location scoping.
+
+Step 4. Run lint, type-check and tests, fix failures, then give me the exact
+commands to start it locally and a short summary of what exists and what is
+stubbed.
+
+Work in small commits with clear messages. If something in this brief is
+ambiguous or looks wrong, stop and ask instead of guessing.
