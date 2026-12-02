@@ -3,6 +3,7 @@ import { APP_FILTER } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { CalendarModule } from './calendar/calendar.module';
 import { AppExceptionFilter } from './common/exception.filter';
 import { CsrfMiddleware } from './common/csrf.middleware';
 import { RequestContextMiddleware } from './context/request-context.middleware';
@@ -25,6 +26,7 @@ import { UsersModule } from './users/users.module';
     LocationsModule,
     UsersModule,
     SettingsModule,
+    CalendarModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AppExceptionFilter }],
