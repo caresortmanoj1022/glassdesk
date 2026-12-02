@@ -85,6 +85,26 @@ Open work is in [pending-tasks.md](pending-tasks.md).
 - [x] Friendly message when the login rate limit is hit.
 - [x] 8 Playwright tests on desktop and iPad: wrong password, owner switching location and signing out, manager seeing only their own location, iPad PIN unlock and lock.
 
+## Calendar (client milestone 4, brought forward for the demo)
+- [x] API:
+  - `GET /calendar/events` (date range, technician filter, cancelled jobs hidden)
+  - `GET /calendar/events/:id` (detail with lines and notes)
+  - `PATCH /calendar/events/:id` (move, resize, reassign, drop-off; audited)
+  - `GET /calendar/staff`
+- [x] Rules:
+  - only quotes, scheduled and in-progress jobs can be moved
+  - the assigned technician must work at the job's location
+  - appointments are at most 12 hours long
+  - location scoping comes from the scoped client
+- [x] Web:
+  - Day, Week, Month and List views in the location's timezone
+  - colour per technician, with filter chips that double as the legend
+  - drag to move, drag the edge to resize, with Undo
+  - tap an appointment for customer, vehicle, VIN, work, GST and notes
+  - edit the time, technician and drop-off without dragging (for touch users)
+- [x] 10 API integration tests for the calendar (61 API tests in total).
+- [x] Seed clusters jobs around today, skips Sundays, and gives business accounts half the jobs (4 multi-invoice payments).
+
 ## Checks run at the end of milestone 1
 - [x] `pnpm lint`: clean
 - [x] `pnpm typecheck`: clean

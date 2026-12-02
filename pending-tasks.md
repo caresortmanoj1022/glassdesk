@@ -54,9 +54,13 @@ Material from the client:
 - [ ] Shop-floor job view for the iPad
 - [ ] Tests: transitions, totals, numbering under concurrent requests
 
-## Milestone 4: Calendar (week 6)
-- [ ] Day, week and month views per location, in the location's timezone
-- [ ] Drag to reschedule (audited), drop-off flag, assigned technician
+## Milestone 4: Calendar (week 6), mostly done early
+- [x] Day, week and month views per location, in the location's timezone
+- [x] Drag to reschedule (audited), drop-off flag, assigned technician
+- [ ] Run the calendar Playwright tests (`e2e/calendar.spec.ts`). They were blocked by low memory on the dev machine.
+- [ ] Try drag and drop on a real iPad (long-press, then drag).
+- [ ] Create a new appointment by tapping an empty slot (needs job creation from milestone 3)
+- [ ] Decide whether technicians may reschedule (today anyone with `jobs.write` can, technicians included)
 
 ## Milestone 5: Invoices and payments (weeks 7–8)
 - [ ] Create an invoice from a job as a snapshot, with gap-free invoice numbers and void instead of delete
