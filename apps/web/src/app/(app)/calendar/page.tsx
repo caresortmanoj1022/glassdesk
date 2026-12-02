@@ -1,7 +1,29 @@
-import { ComingSoon } from '@/components/coming-soon';
+'use client';
 
-export const metadata = { title: 'Calendar' };
+import dynamic from 'next/dynamic';
+import { PageHeader } from '@/components/ui/card';
+import { useMe } from '@/lib/queries';
 
-export default function Page() {
-  return <ComingSoon title="Calendar" milestone={4} summary="Day, week and month views for each location, with drag to reschedule." />;
+// FullCalendar measures the DOM, so render it only in the browser.
+const CalendarView = dynamic(() => import('@/components/calendar/calendar-view').then((m) => m.CalendarView), {
+  ssr: false,
+  loading: () => <p className="text-muted">Loading calendar…</p>,
+});
+
+export default function CalendarPage() {
+  const me = useMe().data;
+  if (!me) return null;
+  const active = me.locations.find((l) => l.id === me.activeLocationId);
+  const canMove = me.permissions.includes('jobs.write');
+  return (
+    <>
+      <PageHeader
+        title="Calendar"
+        description={`${active ? active.name : 'All locations'} · ${
+          canMove ? 'Drag to move, drag the bottom edge to change length, or tap for details.' : 'Tap an appointment for details.'
+        }`}
+      />
+      <CalendarView me={me} />
+    </>
+  );
 }

@@ -143,7 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <UserMenu me={data} onLock={() => lock.mutate()} />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
   );

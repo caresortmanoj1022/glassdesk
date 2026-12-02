@@ -354,9 +354,13 @@ async function main(): Promise<void> {
   type Plan = { day: number; locationId: string; customer: (typeof customers)[number]; status: JobStatus };
   const plans: Plan[] = [];
   for (let i = 0; i < 100; i++) {
-    const customer = faker.helpers.arrayElement(customers);
+    // Fleets and dealers bring more volume than walk-ins: half of all jobs.
+    const customer = faker.helpers.arrayElement(customers.filter((c) => c.type === (faker.datatype.boolean() ? 'BUSINESS' : 'RETAIL')));
     const locationId = faker.number.int(100) < 80 ? customer.homeLocation : faker.helpers.arrayElement([nisku.id, leduc.id]);
-    const day = faker.number.int({ min: -75, max: 21 });
+    // Busy around today (what the calendar shows first), thinner history further back.
+    let day = faker.number.int(99) < 60 ? faker.number.int({ min: -10, max: 14 }) : faker.number.int({ min: -75, max: -11 });
+    // The shop is closed on Sundays.
+    if (new Date(Date.UTC(todayParts.y, todayParts.m, todayParts.d + day)).getUTCDay() === 0) day += 1;
     let status: JobStatus;
     const r = faker.number.int(99);
     if (day > 0) status = r < 20 ? 'QUOTE' : 'SCHEDULED';
@@ -364,7 +368,7 @@ async function main(): Promise<void> {
     else if (r < 5) status = 'CANCELLED';
     else if (r < 10) status = 'QUOTE';
     else if (customer.type === 'RETAIL') status = r < 15 && day > -7 ? 'COMPLETED' : 'PAID';
-    else if (day < -30) status = r < 75 ? 'PAID' : 'INVOICED';
+    else if (day < -10) status = r < 75 ? 'PAID' : 'INVOICED';
     else status = r < 20 ? 'COMPLETED' : r < 60 ? 'INVOICED' : 'PAID';
     plans.push({ day, locationId, customer, status });
   }

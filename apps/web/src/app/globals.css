@@ -46,3 +46,69 @@ label {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* ───────── Calendar (FullCalendar) themed with our tokens ───────── */
+.gd-calendar .fc {
+  --fc-border-color: var(--color-border);
+  --fc-page-bg-color: var(--color-surface);
+  --fc-neutral-bg-color: var(--color-surface-2);
+  --fc-today-bg-color: oklch(0.97 0.02 210);
+  --fc-now-indicator-color: var(--color-danger);
+  --fc-non-business-color: oklch(0.97 0.004 250 / 0.7);
+  --fc-list-event-hover-bg-color: var(--color-surface-2);
+  --fc-event-bg-color: transparent;
+  --fc-event-border-color: transparent;
+  font-size: 0.875rem;
+}
+.gd-calendar .fc .fc-col-header-cell-cushion,
+.gd-calendar .fc .fc-daygrid-day-number {
+  color: var(--color-fg);
+  font-weight: 600;
+  padding: 0.5rem;
+  text-decoration: none;
+}
+.gd-calendar .fc .fc-timegrid-slot {
+  height: 2.5rem; /* roomy rows for touch */
+}
+.gd-calendar .fc .fc-timegrid-slot-label-cushion {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.gd-calendar .fc .fc-timegrid-event,
+.gd-calendar .fc .fc-daygrid-event {
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+.gd-calendar .fc .fc-daygrid-event {
+  margin-bottom: 2px;
+}
+.gd-calendar .fc .fc-event-main {
+  padding: 0;
+  height: 100%;
+}
+.gd-calendar .fc .fc-event:not(.fc-event-draggable) .gd-event,
+.gd-calendar .gd-event-locked {
+  cursor: pointer;
+}
+.gd-calendar .fc .fc-event-draggable .gd-event {
+  cursor: grab;
+}
+.gd-calendar .fc .fc-event-dragging .gd-event,
+.gd-calendar .fc .fc-event-resizing .gd-event {
+  box-shadow: 0 8px 24px oklch(0 0 0 / 0.18);
+}
+.gd-calendar .fc .fc-timegrid-event .fc-event-resizer-end {
+  height: 12px; /* easier to grab on a tablet */
+  bottom: 0;
+}
+.gd-calendar .fc .fc-day-today .fc-col-header-cell-cushion {
+  color: var(--color-primary);
+}
+.gd-calendar .fc .fc-more-link {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.gd-calendar .fc .fc-list-day-cushion {
+  background: var(--color-surface-2);
+}
