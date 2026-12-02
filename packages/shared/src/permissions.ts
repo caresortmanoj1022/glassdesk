@@ -1,0 +1,67 @@
+import type { Role } from './enums';
+
+export const PERMISSIONS = [
+  'locations.read',
+  'locations.manage',
+  /** See every location, including "All locations" in the switcher. */
+  'locations.all',
+  'users.read',
+  'users.manage',
+  'settings.read',
+  'settings.manage',
+  'audit.read',
+  'customers.read',
+  'customers.write',
+  'jobs.read',
+  'jobs.write',
+  'invoices.read',
+  'invoices.write',
+  'payments.write',
+  'reports.read',
+  'device.unlock',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+const MANAGER: Permission[] = [
+  'locations.read',
+  'users.read',
+  'users.manage',
+  'settings.read',
+  'audit.read',
+  'customers.read',
+  'customers.write',
+  'jobs.read',
+  'jobs.write',
+  'invoices.read',
+  'invoices.write',
+  'payments.write',
+  'reports.read',
+];
+
+const TECHNICIAN: Permission[] = [
+  'locations.read',
+  'settings.read',
+  'customers.read',
+  'customers.write',
+  'jobs.read',
+  'jobs.write',
+];
+
+const SHARED_DEVICE: Permission[] = ['locations.read', 'settings.read', 'jobs.read', 'device.unlock'];
+
+export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
+  OWNER: new Set(PERMISSIONS.filter((p) => p !== 'device.unlock')),
+  MANAGER: new Set(MANAGER),
+  TECHNICIAN: new Set(TECHNICIAN),
+  SHARED_DEVICE: new Set(SHARED_DEVICE),
+};
+
+export function can(role: Role, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].has(permission);
+}
+
+/** Roles a manager may create or edit (and only within their own locations). */
+export const MANAGER_MANAGEABLE_ROLES: readonly Role[] = ['TECHNICIAN', 'SHARED_DEVICE'];
+
+/** Roles that may unlock a shared device with a PIN. */
+export const PIN_ROLES: readonly Role[] = ['TECHNICIAN', 'MANAGER'];
