@@ -1,0 +1,588 @@
+// GlassDesk schema: modules 1-6.
+// Rules: money = integer cents; DB names snake_case; timestamps timestamptz;
+// location-scoped models must be registered in src/prisma/location-scope.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── 1. Business, locations, users, auth, audit
+
+model BusinessSettings {
+  id                      Int         @id @default(1)
+  legalName               String      @map("legal_name")
+  displayName             String      @map("display_name")
+  gstNumber               String?     @map("gst_number")
+  phone                   String?
+  email                   String?
+  addressLine1            String?     @map("address_line1")
+  addressLine2            String?     @map("address_line2")
+  city                    String?
+  province                String      @default("AB")
+  postalCode              String?     @map("postal_code")
+  currency                String      @default("CAD")
+  timezone                String      @default("America/Edmonton")
+  defaultPaymentTermsDays Int         @default(30) @map("default_payment_terms_days")
+  defaultDisclaimerId     String?     @map("default_disclaimer_id") @db.Uuid
+  defaultDisclaimer       Disclaimer? @relation(fields: [defaultDisclaimerId], references: [id])
+  updatedAt               DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("business_settings")
+}
+
+model Location {
+  id               String    @id @default(uuid()) @db.Uuid
+  code             String    @unique
+  name             String
+  timezone         String    @default("America/Edmonton")
+  phone            String?
+  email            String?
+  addressLine1     String?   @map("address_line1")
+  addressLine2     String?   @map("address_line2")
+  city             String?
+  province         String    @default("AB")
+  postalCode       String?   @map("postal_code")
+  defaultTaxRateId String    @map("default_tax_rate_id") @db.Uuid
+  defaultTaxRate   TaxRate   @relation(fields: [defaultTaxRateId], references: [id])
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  members  UserLocation[]
+  jobs     Job[]
+  invoices Invoice[]
+  payments Payment[]
+
+  @@map("locations")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  TECHNICIAN
+  SHARED_DEVICE
+
+  @@map("role")
+}
+
+model User {
+  id               String    @id @default(uuid()) @db.Uuid
+  email            String    @unique
+  name             String
+  passwordHash     String    @map("password_hash")
+  pinHash          String?   @map("pin_hash")
+  role             Role
+  isActive         Boolean   @default(true) @map("is_active")
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
+  failedPinCount   Int       @default(0) @map("failed_pin_count")
+  pinLockedUntil   DateTime? @map("pin_locked_until") @db.Timestamptz(3)
+  lastLoginAt      DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  locations      UserLocation[]
+  sessions       Session[]      @relation("SessionUser")
+  actingSessions Session[]      @relation("SessionActingUser")
+  assignedJobs   Job[]          @relation("JobAssignee")
+
+  @@map("users")
+}
+
+/// Location membership. Owners implicitly have every location.
+model UserLocation {
+  userId     String   @map("user_id") @db.Uuid
+  locationId String   @map("location_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([userId, locationId])
+  @@index([locationId])
+  @@map("user_locations")
+}
+
+model Session {
+  /// sha256 (hex) of the cookie token; the raw token is never stored.
+  id               String    @id
+  userId           String    @map("user_id") @db.Uuid
+  user             User      @relation("SessionUser", fields: [userId], references: [id], onDelete: Cascade)
+  /// Technician who unlocked a shared device with a PIN.
+  actingUserId     String?   @map("acting_user_id") @db.Uuid
+  actingUser       User?     @relation("SessionActingUser", fields: [actingUserId], references: [id], onDelete: SetNull)
+  /// null = all locations (owner only).
+  activeLocationId String?   @map("active_location_id") @db.Uuid
+  ipAddress        String?   @map("ip_address")
+  userAgent        String?   @map("user_agent")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Append-only. No foreign keys on purpose, so history survives anything.
+model AuditLog {
+  id           BigInt   @id @default(autoincrement())
+  occurredAt   DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  userId       String?  @map("user_id") @db.Uuid
+  actingUserId String?  @map("acting_user_id") @db.Uuid
+  locationId   String?  @map("location_id") @db.Uuid
+  entityType   String   @map("entity_type")
+  entityId     String   @map("entity_id")
+  action       String
+  before       Json?
+  after        Json?
+  ipAddress    String?  @map("ip_address")
+  requestId    String?  @map("request_id")
+
+  @@index([entityType, entityId])
+  @@index([locationId, occurredAt])
+  @@index([occurredAt])
+  @@map("audit_logs")
+}
+
+/// Gap-free numbering ("job", "invoice"). Incremented under a row lock inside
+/// the transaction that creates the record.
+model NumberSequence {
+  key       String @id
+  nextValue Int    @map("next_value")
+
+  @@map("number_sequences")
+}
+
+// ───────────────────────── 2. Customers & vehicles (global)
+
+enum CustomerType {
+  RETAIL
+  BUSINESS
+
+  @@map("customer_type")
+}
+
+model Customer {
+  id               String       @id @default(uuid()) @db.Uuid
+  type             CustomerType
+  companyName      String?      @map("company_name")
+  firstName        String?      @map("first_name")
+  lastName         String?      @map("last_name")
+  displayName      String       @map("display_name")
+  email            String?
+  phone            String?
+  altPhone         String?      @map("alt_phone")
+  addressLine1     String?      @map("address_line1")
+  addressLine2     String?      @map("address_line2")
+  city             String?
+  province         String?
+  postalCode       String?      @map("postal_code")
+  gstNumber        String?      @map("gst_number")
+  taxExempt        Boolean      @default(false) @map("tax_exempt")
+  taxExemptReason  String?      @map("tax_exempt_reason")
+  priceTierId      String?      @map("price_tier_id") @db.Uuid
+  priceTier        PriceTier?   @relation(fields: [priceTierId], references: [id])
+  /// null = due on receipt
+  paymentTermsDays Int?         @map("payment_terms_days")
+  poRequired       Boolean      @default(false) @map("po_required")
+  notes            String?
+  legacyRef        String?      @map("legacy_ref")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  vehicles Vehicle[]
+  jobs     Job[]
+  invoices Invoice[]
+  payments Payment[]
+
+  @@index([displayName])
+  @@index([phone])
+  @@map("customers")
+}
+
+model Vehicle {
+  id           String    @id @default(uuid()) @db.Uuid
+  customerId   String    @map("customer_id") @db.Uuid
+  customer     Customer  @relation(fields: [customerId], references: [id])
+  year         Int?
+  make         String?
+  model        String?
+  trim         String?
+  vin          String?
+  licensePlate String?   @map("license_plate")
+  colour       String?
+  notes        String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  jobs Job[]
+
+  @@index([customerId])
+  @@index([vin])
+  @@map("vehicles")
+}
+
+// ───────────────────────── 3. Catalogue
+
+model PriceTier {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique
+  name      String
+  isDefault Boolean   @default(false) @map("is_default")
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  prices    CatalogItemPrice[]
+  customers Customer[]
+  jobs      Job[]
+
+  @@map("price_tiers")
+}
+
+model TaxRate {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  /// Basis points: 500 = 5.00%
+  rateBps   Int      @map("rate_bps")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  locations Location[]
+
+  @@map("tax_rates")
+}
+
+model Disclaimer {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  body      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  items    CatalogItem[]
+  settings BusinessSettings[]
+
+  @@map("disclaimers")
+}
+
+enum ItemKind {
+  SERVICE
+  PART
+
+  @@map("item_kind")
+}
+
+model CatalogItem {
+  id                String      @id @default(uuid()) @db.Uuid
+  kind              ItemKind
+  /// SKU or glass part number
+  code              String      @unique
+  name              String
+  description       String?
+  unit              String      @default("each")
+  defaultPriceCents Int         @map("default_price_cents")
+  taxable           Boolean     @default(true)
+  /// Used from phase 7 (inventory)
+  trackInventory    Boolean     @default(false) @map("track_inventory")
+  disclaimerId      String?     @map("disclaimer_id") @db.Uuid
+  disclaimer        Disclaimer? @relation(fields: [disclaimerId], references: [id])
+  isActive          Boolean     @default(true) @map("is_active")
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime?   @map("deleted_at") @db.Timestamptz(3)
+
+  prices   CatalogItemPrice[]
+  jobLines JobLine[]
+
+  @@map("catalog_items")
+}
+
+model CatalogItemPrice {
+  itemId      String      @map("item_id") @db.Uuid
+  priceTierId String      @map("price_tier_id") @db.Uuid
+  priceCents  Int         @map("price_cents")
+  item        CatalogItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  priceTier   PriceTier   @relation(fields: [priceTierId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, priceTierId])
+  @@map("catalog_item_prices")
+}
+
+// ───────────────────────── 4. Quotes & jobs (location-scoped)
+
+enum JobStatus {
+  QUOTE
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  INVOICED
+  PAID
+  CANCELLED
+
+  @@map("job_status")
+}
+
+model Job {
+  id                String     @id @default(uuid()) @db.Uuid
+  number            Int        @unique
+  locationId        String     @map("location_id") @db.Uuid
+  location          Location   @relation(fields: [locationId], references: [id])
+  customerId        String     @map("customer_id") @db.Uuid
+  customer          Customer   @relation(fields: [customerId], references: [id])
+  vehicleId         String?    @map("vehicle_id") @db.Uuid
+  vehicle           Vehicle?   @relation(fields: [vehicleId], references: [id])
+  status            JobStatus  @default(QUOTE)
+  priceTierId       String?    @map("price_tier_id") @db.Uuid
+  priceTier         PriceTier? @relation(fields: [priceTierId], references: [id])
+  poNumber          String?    @map("po_number")
+  customerGstNumber String?    @map("customer_gst_number")
+  scheduledStart    DateTime?  @map("scheduled_start") @db.Timestamptz(3)
+  scheduledEnd      DateTime?  @map("scheduled_end") @db.Timestamptz(3)
+  isDropOff         Boolean    @default(false) @map("is_drop_off")
+  assignedUserId    String?    @map("assigned_user_id") @db.Uuid
+  assignedUser      User?      @relation("JobAssignee", fields: [assignedUserId], references: [id])
+  /// Printed on quote/invoice
+  customerNotes     String?    @map("customer_notes")
+  /// Cached sums of the lines
+  subtotalCents     Int        @default(0) @map("subtotal_cents")
+  taxCents          Int        @default(0) @map("tax_cents")
+  totalCents        Int        @default(0) @map("total_cents")
+  quoteExpiresAt    DateTime?  @map("quote_expires_at") @db.Timestamptz(3)
+  startedAt         DateTime?  @map("started_at") @db.Timestamptz(3)
+  completedAt       DateTime?  @map("completed_at") @db.Timestamptz(3)
+  cancelledAt       DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason      String?    @map("cancel_reason")
+  createdById       String     @map("created_by_id") @db.Uuid
+  legacyRef         String?    @map("legacy_ref")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  lines         JobLine[]
+  notes         JobNote[]
+  photos        JobPhoto[]
+  statusChanges JobStatusChange[]
+  /// At most one non-void invoice per job (partial unique index in migration SQL)
+  invoices      Invoice[]
+
+  @@index([locationId, status])
+  @@index([locationId, scheduledStart])
+  @@index([customerId])
+  @@map("jobs")
+}
+
+model JobLine {
+  id                String       @id @default(uuid()) @db.Uuid
+  jobId             String       @map("job_id") @db.Uuid
+  job               Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  sortOrder         Int          @map("sort_order")
+  catalogItemId     String?      @map("catalog_item_id") @db.Uuid
+  catalogItem       CatalogItem? @relation(fields: [catalogItemId], references: [id])
+  kind              ItemKind
+  code              String?
+  description       String
+  quantity          Decimal      @db.Decimal(10, 3)
+  unitPriceCents    Int          @map("unit_price_cents")
+  taxable           Boolean
+  taxCode           String?      @map("tax_code")
+  /// Snapshot of the rate when the line was written
+  taxRateBps        Int          @default(0) @map("tax_rate_bps")
+  lineSubtotalCents Int          @map("line_subtotal_cents")
+  lineTaxCents      Int          @map("line_tax_cents")
+  lineTotalCents    Int          @map("line_total_cents")
+
+  @@index([jobId])
+  @@map("job_lines")
+}
+
+model JobNote {
+  id        String    @id @default(uuid()) @db.Uuid
+  jobId     String    @map("job_id") @db.Uuid
+  job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  authorId  String    @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([jobId])
+  @@map("job_notes")
+}
+
+model JobPhoto {
+  id           String    @id @default(uuid()) @db.Uuid
+  jobId        String    @map("job_id") @db.Uuid
+  job          Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  storageKey   String    @map("storage_key")
+  fileName     String    @map("file_name")
+  mimeType     String    @map("mime_type")
+  sizeBytes    Int       @map("size_bytes")
+  caption      String?
+  uploadedById String    @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([jobId])
+  @@map("job_photos")
+}
+
+model JobStatusChange {
+  id          String     @id @default(uuid()) @db.Uuid
+  jobId       String     @map("job_id") @db.Uuid
+  job         Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  fromStatus  JobStatus? @map("from_status")
+  toStatus    JobStatus  @map("to_status")
+  reason      String?
+  changedById String     @map("changed_by_id") @db.Uuid
+  changedAt   DateTime   @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  @@index([jobId])
+  @@map("job_status_changes")
+}
+
+// ───────────────────────── 5. Calendar
+// Uses Job.scheduledStart / scheduledEnd / isDropOff / assignedUserId.
+
+// ───────────────────────── 6. Invoices & payments (location-scoped)
+
+enum InvoiceStatus {
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  VOID
+
+  @@map("invoice_status")
+}
+
+/// Financial record: voided, never deleted. All customer/vehicle/tax data is a snapshot.
+model Invoice {
+  id                 String        @id @default(uuid()) @db.Uuid
+  number             Int           @unique
+  locationId         String        @map("location_id") @db.Uuid
+  location           Location      @relation(fields: [locationId], references: [id])
+  jobId              String        @map("job_id") @db.Uuid
+  job                Job           @relation(fields: [jobId], references: [id])
+  customerId         String        @map("customer_id") @db.Uuid
+  customer           Customer      @relation(fields: [customerId], references: [id])
+  status             InvoiceStatus @default(ISSUED)
+  issueDate          DateTime      @map("issue_date") @db.Date
+  dueDate            DateTime      @map("due_date") @db.Date
+  poNumber           String?       @map("po_number")
+  customerGstNumber  String?       @map("customer_gst_number")
+  businessGstNumber  String?       @map("business_gst_number")
+  billToName         String        @map("bill_to_name")
+  billToAddress      String?       @map("bill_to_address")
+  billToEmail        String?       @map("bill_to_email")
+  vehicleDescription String?       @map("vehicle_description")
+  vin                String?
+  disclaimerText     String?       @map("disclaimer_text")
+  notes              String?
+  subtotalCents      Int           @map("subtotal_cents")
+  taxCents           Int           @map("tax_cents")
+  totalCents         Int           @map("total_cents")
+  /// Maintained in the same transaction as allocations
+  amountPaidCents    Int           @default(0) @map("amount_paid_cents")
+  voidedAt           DateTime?     @map("voided_at") @db.Timestamptz(3)
+  voidedById         String?       @map("voided_by_id") @db.Uuid
+  voidReason         String?       @map("void_reason")
+  createdById        String        @map("created_by_id") @db.Uuid
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lines       InvoiceLine[]
+  allocations PaymentAllocation[]
+
+  @@index([locationId, status])
+  @@index([customerId, issueDate])
+  @@index([jobId])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id                String   @id @default(uuid()) @db.Uuid
+  invoiceId         String   @map("invoice_id") @db.Uuid
+  invoice           Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  sortOrder         Int      @map("sort_order")
+  kind              ItemKind
+  code              String?
+  description       String
+  quantity          Decimal  @db.Decimal(10, 3)
+  unitPriceCents    Int      @map("unit_price_cents")
+  taxable           Boolean
+  taxCode           String?  @map("tax_code")
+  taxRateBps        Int      @map("tax_rate_bps")
+  lineSubtotalCents Int      @map("line_subtotal_cents")
+  lineTaxCents      Int      @map("line_tax_cents")
+  lineTotalCents    Int      @map("line_total_cents")
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+enum PaymentMethod {
+  CASH
+  DEBIT
+  CREDIT_CARD
+  CHEQUE
+  E_TRANSFER
+  OTHER
+
+  @@map("payment_method")
+}
+
+/// Unallocated remainder (amount - sum(allocations)) is customer credit.
+model Payment {
+  id           String        @id @default(uuid()) @db.Uuid
+  /// Location where the payment was received
+  locationId   String        @map("location_id") @db.Uuid
+  location     Location      @relation(fields: [locationId], references: [id])
+  customerId   String        @map("customer_id") @db.Uuid
+  customer     Customer      @relation(fields: [customerId], references: [id])
+  method       PaymentMethod
+  amountCents  Int           @map("amount_cents")
+  receivedAt   DateTime      @map("received_at") @db.Timestamptz(3)
+  /// Cheque number, e-transfer reference, ...
+  reference    String?
+  notes        String?
+  recordedById String        @map("recorded_by_id") @db.Uuid
+  voidedAt     DateTime?     @map("voided_at") @db.Timestamptz(3)
+  voidedById   String?       @map("voided_by_id") @db.Uuid
+  voidReason   String?       @map("void_reason")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  allocations PaymentAllocation[]
+
+  @@index([customerId, receivedAt])
+  @@index([locationId, receivedAt])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id          String   @id @default(uuid()) @db.Uuid
+  paymentId   String   @map("payment_id") @db.Uuid
+  payment     Payment  @relation(fields: [paymentId], references: [id])
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+  amountCents Int      @map("amount_cents")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
+  @@map("payment_allocations")
+}
+
+// Statements are generated on demand from invoices + allocations; no table.
