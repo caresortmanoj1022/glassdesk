@@ -214,7 +214,54 @@ Har sawaal ke saath hamara default answer diya hai:
 
 ---
 
-## 10. Chhoti glossary
+## 10. Client ko bheja gaya Development Plan (1 Dec 2026)
+
+Client: **Perfect Auto Glass, Nisku, Alberta**. Ye abhi **Urable** use karte hain. Hamara UI ya wording Urable jaisa **nahi** hona chahiye.
+
+### Client ke baare mein nayi baatein
+- Glass part numbers abhi **job notes mein type** hote hain, aur stock system mein track nahi hota. Isliye migration mein part numbers free text se nikaalne padenge, aur opening stock alag se lena hoga.
+- QuickBooks connected nahi hai. Payments export karke haath se daale jaate hain.
+- App **computer, iPad aur phone** teeno par chalna chahiye. Tablet-first hai, lekin phone par bhi responsive hona chahiye.
+
+### Milestones (client wale) aur hamare modules
+| Milestone | Weeks | Hamare modules |
+|---|---|---|
+| 1 Foundation | 1–2 | Module 1 (= hamara Phase 1) |
+| 2 Customers & price list | 3 | Modules 2 + 3 (ek hi hafta hai, tight hai) |
+| 3 Quotes & jobs | 4–5 | Module 4 |
+| 4 Calendar | 6 | Module 5 |
+| 5 Invoices & payments | 7–8 | Module 6. Iske baad shop roz ka kaam isi system par kar sakti hai |
+| 6 Stock | 9–10 | Module 7 |
+| 7 Ordering | 11 | Module 8 |
+| 8 QuickBooks | 12–13 | Module 9 |
+| 9 Data transfer & reports | 14 | Module 10 + CSV migration |
+| 10 Launch | 15 | Client testing, kuch din dono systems saath chalenge, phir go-live |
+
+Har milestone ke end mein client ko test link par demo dena hai, aur har hafte ek update.
+
+### Client ke jin jawabon se design badal sakta hai
+| Client Q | Kya badlega |
+|---|---|
+| Q1 QuickBooks **Online ya Desktop**? | Brief QBO Canada maanta hai. Agar Desktop nikla to Module 9 poora alag banega (Web Connector) |
+| Q3 App ke andar card payment? | Payment table mein processor reference / status fields chahiye honge |
+| Q5 Locations ke beech glass transfer | Module 7 ke transfers. Pehle se plan mein hai |
+| Q8 Counter par glass sale (bina install) | Abhi `Invoice.jobId` required hai. Ya to "counter sale" ek simple job banega, ya `jobId` optional karna padega |
+| Q9 Statements aur payment terms | `paymentTermsDays` pehle se hai |
+| Q10 Dealer invoice par aur fields? | Shayad custom fields chahiye (hamara Q12) |
+| Q11 Insurance claims | Hamara Q2. Haan aaya to invoice model bada badlega |
+| Q12 SMS / email reminders | Roadmap mein nahi hai. Notification tables, ek provider aur BullMQ jobs lagenge. Ye extra scope hai |
+| Q13 Har technician ka alag login ya ek shared iPad login? | Hamara Q8 (PIN switch). Is par Phase 1 ka auth depend karta hai |
+| Reports mein "stock value" | Stock ledger movements mein **unit cost** store karna padega (Module 7) |
+
+### Hamare jo sawaal client list mein nahi hain
+Mobile service (customer ke ghar ya site par kaam), ek job par do technicians, tax-exempt customers, invoice number prefix aur purane numbers rakhne hain ya nahi, refunds / discounts / deposits. Ye client se poochna better hai. Baaki (single business, alag locations ke invoices ek payment se, multi-tax) hum internally decide kar sakte hain.
+
+### Abhi kya shuru kar sakte hain
+Milestone 1 (Foundation) zyaadatar client ke jawabon par depend nahi karta. Sirf **Q13 (shared login)** aur **Q4 (kitni locations)** ka asar hai, aur dono ke defaults safe hain. Isliye Phase 1 defaults ke saath shuru ho sakta hai, aur schema mein Q8 / Q11 / Q1 ke jawab aane par badlaav kar lenge.
+
+---
+
+## 11. Chhoti glossary
 
 | Shabd | Matlab |
 |---|---|
