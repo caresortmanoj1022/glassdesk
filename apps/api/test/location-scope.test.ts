@@ -1,0 +1,255 @@
+import type { INestApplication } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { ROLE_PERMISSIONS, type Role } from '@glassdesk/shared';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { runWithContext, type AuthContext, type LocationIds } from '../src/context/request-context';
+import { GLOBAL_MODELS, LocationScopeError, SCOPES, SYSTEM_ONLY } from '../src/prisma/location-scope';
+import type { PrismaService } from '../src/prisma/prisma.service';
+import { EMAILS, seedFixtures, type Fixtures } from './fixtures';
+import { createApp, loginAs } from './helpers';
+
+let app: INestApplication;
+let prisma: PrismaService;
+let fx: Fixtures;
+
+beforeAll(async () => {
+  ({ app, prisma } = await createApp());
+});
+beforeEach(async () => {
+  fx = await seedFixtures(prisma.system);
+});
+afterAll(async () => {
+  await app.close();
+});
+
+function as<T>(userId: string, role: Role, permitted: LocationIds, active: string | null, fn: () => Promise<T>) {
+  const auth: AuthContext = {
+    sessionId: 'test',
+    userId,
+    actingUserId: null,
+    role,
+    effectiveRole: role,
+    permissions: ROLE_PERMISSIONS[role],
+    permittedLocationIds: permitted,
+    activeLocationId: active,
+    scopeLocationIds: active ? [active] : permitted,
+  };
+  // Prisma queries are lazy: await inside the context, or they run after it has closed.
+  return runWithContext({ requestId: 'test', auth }, async () => await fn());
+}
+const asManagerA = <T>(fn: () => Promise<T>) => as(fx.managerA, 'MANAGER', [fx.locA], fx.locA, fn);
+const asOwnerAll = <T>(fn: () => Promise<T>) => as(fx.owner, 'OWNER', 'ALL', null, fn);
+
+describe('scoped client (central location filter)', () => {
+  it('classifies every model as scoped, global or system-only', () => {
+    for (const model of Prisma.dmmf.datamodel.models) {
+      const classified = [model.name in SCOPES, GLOBAL_MODELS.has(model.name), SYSTEM_ONLY.has(model.name)].filter(Boolean);
+      expect(classified, `${model.name} must be in exactly one of SCOPES / GLOBAL_MODELS / SYSTEM_ONLY`).toHaveLength(1);
+      if (model.fields.some((f) => f.name === 'locationId') && model.name !== 'Session') {
+        expect(model.name in SCOPES, `${model.name} has locationId but is not scoped`).toBe(true);
+      }
+    }
+  });
+
+  it('fails closed without an authenticated context', async () => {
+    await expect(prisma.db.job.findMany()).rejects.toBeInstanceOf(LocationScopeError);
+    await expect(prisma.db.customer.findMany()).rejects.toBeInstanceOf(LocationScopeError);
+  });
+
+  it('filters reads to the allowed locations', async () => {
+    const ids = await asManagerA(async () => ({
+      jobs: (await prisma.db.job.findMany()).map((j) => j.id),
+      invoices: (await prisma.db.invoice.findMany()).map((i) => i.id),
+      payments: await prisma.db.payment.count(),
+      allocations: await prisma.db.paymentAllocation.count(),
+      lines: await prisma.db.jobLine.count(),
+      notes: await prisma.db.jobNote.count(),
+      audit: (await prisma.db.auditLog.findMany()).map((a) => a.locationId),
+      jobB: await prisma.db.job.findUnique({ where: { id: fx.jobB } }),
+      jobBFirst: await prisma.db.job.findFirst({ where: { id: fx.jobB } }),
+      agg: await prisma.db.job.aggregate({ _sum: { totalCents: true } }),
+    }));
+    expect(ids.jobs).toEqual([fx.jobA]);
+    expect(ids.invoices).toEqual([fx.invoiceA]);
+    expect(ids.payments).toBe(0);
+    expect(ids.allocations).toBe(0);
+    expect(ids.lines).toBe(1);
+    expect(ids.notes).toBe(1);
+    expect(ids.audit).toEqual([fx.locA]);
+    expect(ids.jobB).toBeNull();
+    expect(ids.jobBFirst).toBeNull();
+    expect(ids.agg._sum.totalCents).toBe(10500);
+  });
+
+  it('cannot update or delete another location\'s records', async () => {
+    await asManagerA(async () => {
+      await expect(prisma.db.job.update({ where: { id: fx.jobB }, data: { poNumber: 'HACK' } })).rejects.toMatchObject({ code: 'P2025' });
+      expect((await prisma.db.job.updateMany({ data: { poNumber: 'ALL' } })).count).toBe(1);
+      await expect(prisma.db.invoice.delete({ where: { id: fx.invoiceB } })).rejects.toMatchObject({ code: 'P2025' });
+      expect((await prisma.db.jobNote.deleteMany({})).count).toBe(1);
+    });
+    const jobB = await prisma.system.job.findUniqueOrThrow({ where: { id: fx.jobB }, include: { notes: true } });
+    expect(jobB.poNumber).toBeNull();
+    expect(jobB.notes).toHaveLength(1);
+    expect(await prisma.system.invoice.count()).toBe(2);
+  });
+
+  it('cannot create records at, or move records to, another location', async () => {
+    await asManagerA(async () => {
+      await expect(
+        prisma.db.job.create({ data: { number: 99, locationId: fx.locB, customerId: fx.customer, createdById: fx.managerA } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(prisma.db.job.update({ where: { id: fx.jobA }, data: { locationId: fx.locB } })).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(
+        prisma.db.jobNote.create({ data: { jobId: fx.jobB, authorId: fx.managerA, body: 'x' } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(
+        prisma.db.userLocation.create({ data: { userId: fx.techA, locationId: fx.locB } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(
+        prisma.db.location.create({ data: { code: 'NEW', name: 'New', defaultTaxRateId: fx.taxRate } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      // allowed at own location
+      await prisma.db.jobNote.create({ data: { jobId: fx.jobA, authorId: fx.managerA, body: 'ok' } });
+    });
+    expect(await prisma.system.job.count()).toBe(2);
+  });
+
+  it('filters list relations included from global models', async () => {
+    const customer = await asManagerA(() =>
+      prisma.db.customer.findUniqueOrThrow({
+        where: { id: fx.customer },
+        include: { jobs: { include: { notes: true } }, invoices: true, payments: true, _count: { select: { jobs: true } } },
+      }),
+    );
+    expect(customer.jobs.map((j) => j.id)).toEqual([fx.jobA]);
+    expect(customer.invoices.map((i) => i.id)).toEqual([fx.invoiceA]);
+    expect(customer.payments).toHaveLength(0);
+    expect(customer._count.jobs).toBe(1);
+    await expect(asManagerA(() => prisma.db.customer.findMany({ include: { _count: true } }))).rejects.toBeInstanceOf(LocationScopeError);
+  });
+
+  it('rejects nested writes into scoped models from global models', async () => {
+    await expect(
+      asManagerA(() =>
+        prisma.db.customer.create({
+          data: { type: 'RETAIL', displayName: 'X', jobs: { create: { number: 50, locationId: fx.locB, createdById: fx.managerA } } },
+        }),
+      ),
+    ).rejects.toBeInstanceOf(LocationScopeError);
+  });
+
+  it('keeps the audit log append-only and sessions system-only', async () => {
+    await asOwnerAll(async () => {
+      await expect(prisma.db.auditLog.updateMany({ data: { action: 'x' } })).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(prisma.db.auditLog.deleteMany({})).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(prisma.db.session.findMany()).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(prisma.db.user.findMany({ include: { sessions: true } })).rejects.toBeInstanceOf(LocationScopeError);
+    });
+    // and the database itself refuses, too
+    await expect(prisma.system.auditLog.updateMany({ data: { action: 'x' } })).rejects.toThrow(/append-only/);
+  });
+
+  it('owner with "all locations" sees everything; with one location only that one', async () => {
+    expect(await asOwnerAll(() => prisma.db.job.count())).toBe(2);
+    expect(await as(fx.owner, 'OWNER', 'ALL', fx.locB, () => prisma.db.job.findMany())).toMatchObject([{ id: fx.jobB }]);
+  });
+});
+
+describe('HTTP endpoints enforce location scoping', () => {
+  it('a manager sees only their own location', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    const list = await c.get('/locations');
+    expect(list.body.map((l: { id: string }) => l.id)).toEqual([fx.locA]);
+    expect((await c.get(`/locations/${fx.locB}`)).status).toBe(404);
+    expect((await c.get(`/locations/${fx.locA}`)).status).toBe(200);
+  });
+
+  it('a manager cannot switch to another location', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    expect((await c.put('/auth/session/location', { locationId: fx.locB })).status).toBe(403);
+    expect((await c.put('/auth/session/location', { locationId: null })).status).toBe(403);
+    expect((await c.put('/auth/session/location', { locationId: fx.locA })).status).toBe(200);
+  });
+
+  it('a manager cannot edit locations at all', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    expect((await c.patch(`/locations/${fx.locA}`, { name: 'Renamed' })).status).toBe(403);
+    expect((await c.patch(`/locations/${fx.locB}`, { name: 'Renamed' })).status).toBe(403);
+  });
+
+  it('a manager only reads and writes staff at their own location', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    const users = await c.get('/users');
+    expect(users.status).toBe(200);
+    const emails = users.body.map((u: { email: string }) => u.email).sort();
+    expect(emails).toEqual([EMAILS.deviceA, EMAILS.managerA, EMAILS.techA].sort());
+    expect((await c.get(`/users/${fx.techB}`)).status).toBe(404);
+    expect((await c.patch(`/users/${fx.techB}`, { name: 'Hacked' })).status).toBe(404);
+    expect((await c.post(`/users/${fx.techB}/reset-password`, { newPassword: 'Hacked123456' })).status).toBe(404);
+    expect((await c.delete(`/users/${fx.techB}`)).status).toBe(404);
+    // cannot add own technician to another location, or create staff there
+    expect((await c.put(`/users/${fx.techA}/locations`, { locationIds: [fx.locA, fx.locB] })).status).toBe(400);
+    const created = await c.post('/users', {
+      email: 'new.tech@test.local',
+      name: 'New Tech',
+      role: 'TECHNICIAN',
+      password: 'Password123!',
+      locationIds: [fx.locB],
+    });
+    expect([400, 403]).toContain(created.status);
+    expect(await prisma.system.user.count({ where: { email: 'new.tech@test.local' } })).toBe(0);
+    const techB = await prisma.system.user.findUniqueOrThrow({ where: { id: fx.techB }, include: { locations: true } });
+    expect(techB.name).toBe('Tech B');
+    expect(techB.locations.map((l) => l.locationId)).toEqual([fx.locB]);
+  });
+
+  it('a manager can create a technician at their location but not a manager or owner', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    const ok = await c.post('/users', {
+      email: 'new.tech@test.local',
+      name: 'New Tech',
+      role: 'TECHNICIAN',
+      password: 'Password123!',
+      locationIds: [fx.locA],
+      pin: '4321',
+    });
+    expect(ok.status).toBe(201);
+    expect(ok.body.locationIds).toEqual([fx.locA]);
+    expect(ok.body.hasPin).toBe(true);
+    const mgr = await c.post('/users', {
+      email: 'new.mgr@test.local',
+      name: 'New Manager',
+      role: 'MANAGER',
+      password: 'Password123!',
+      locationIds: [fx.locA],
+    });
+    expect(mgr.status).toBe(403);
+  });
+
+  it('technicians cannot list users or read the audit log', async () => {
+    const c = await loginAs(app, EMAILS.techA);
+    expect((await c.get('/users')).status).toBe(403);
+    expect((await c.get('/audit-logs')).status).toBe(403);
+  });
+
+  it('the audit log only shows a manager entries from their location', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    const res = await c.get('/audit-logs');
+    expect(res.status).toBe(200);
+    expect(res.body.items.length).toBeGreaterThan(0);
+    for (const item of res.body.items) expect(item.locationId).toBe(fx.locA);
+  });
+
+  it('the owner sees every location and can switch between them', async () => {
+    const c = await loginAs(app, EMAILS.owner);
+    const me = await c.get('/auth/me');
+    expect(me.body.canSeeAllLocations).toBe(true);
+    expect(me.body.activeLocationId).toBeNull();
+    expect(me.body.locations).toHaveLength(2);
+    expect((await c.put('/auth/session/location', { locationId: fx.locB })).status).toBe(200);
+    const audit = await c.get('/audit-logs?entityType=Job');
+    expect(audit.body.items.map((i: { locationId: string }) => i.locationId)).toEqual([fx.locB]);
+    expect((await c.get('/users')).body).toHaveLength(6);
+  });
+});

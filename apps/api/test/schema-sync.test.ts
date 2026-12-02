@@ -1,0 +1,17 @@
+import { Prisma } from '@prisma/client';
+import { CUSTOMER_TYPES, INVOICE_STATUSES, ITEM_KINDS, JOB_STATUSES, PAYMENT_METHODS, ROLES } from '@glassdesk/shared';
+import { describe, expect, it } from 'vitest';
+
+describe('shared enums match the Prisma schema', () => {
+  const enums = Object.fromEntries(Prisma.dmmf.datamodel.enums.map((e) => [e.name, e.values.map((v) => v.name)]));
+  it.each([
+    ['Role', ROLES],
+    ['JobStatus', JOB_STATUSES],
+    ['CustomerType', CUSTOMER_TYPES],
+    ['ItemKind', ITEM_KINDS],
+    ['InvoiceStatus', INVOICE_STATUSES],
+    ['PaymentMethod', PAYMENT_METHODS],
+  ])('%s', (name, values) => {
+    expect(enums[name]).toEqual([...values]);
+  });
+});
