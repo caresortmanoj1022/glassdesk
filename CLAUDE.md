@@ -42,10 +42,17 @@ pnpm test:e2e                        # Playwright; needs api + web running
 pnpm --filter @glassdesk/api prisma migrate dev --name <change>   # new migration
 ```
 Seed logins all use the password `Password123!`:
-- `owner@example.com` (owner)
-- `manager.nisku@example.com`, `manager.leduc@example.com` (managers)
-- `tech1@example.com`, `tech2@example.com` (technicians, PINs 1111 / 2222)
-- `ipad.nisku@example.com` (shared device)
+- `owner@example.com` (owner, all locations)
+- `manager.nisku@example.com` (manager, Nisku, PIN 9999)
+- `tech1@example.com` (technician, Nisku, PIN 1111)
+- `tech2@example.com` (technician, Leduc, PIN 2222)
+- `ipad.nisku@example.com` (shared device, Nisku)
+
+Testing notes:
+- API integration tests run `prisma migrate deploy` on `DATABASE_URL_TEST`, and every test file truncates and re-seeds its own fixtures. The database name must contain "test".
+- Prisma queries are lazy. When running code inside `runWithContext`, await inside the callback, or the query runs after the context has closed and the scoped client refuses it.
+- Windows: `apps/api/vitest.config.ts` normalises the drive-letter case of the working directory. Otherwise Node loads `@nestjs/core` twice and DI fails.
+- e2e: login is rate-limited to `LOGIN_RATE_LIMIT` per minute per IP (default 10). Raise it for repeated e2e runs.
 
 ## Engineering rules (non-negotiable)
 1. **Location scoping lives in one place: `apps/api/src/prisma/location-scope.ts`.**

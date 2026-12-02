@@ -4,7 +4,7 @@ Phases follow the brief's ten modules. Milestone numbers and weeks are from the 
 
 | Phase | Module | Client milestone | Weeks | Status |
 |---|---|---|---|---|
-| 1 | Auth, locations, users, roles, app shell | 1 Foundation | 1–2 | In progress |
+| 1 | Auth, locations, users, roles, app shell | 1 Foundation | 1–2 | Built, awaiting client demo |
 | 2 | Customers and vehicles | 2 Customers & price list | 3 | Not started |
 | 3 | Service and parts catalogue | 2 Customers & price list | 3 | Not started |
 | 4 | Quotes and jobs | 3 Quotes & jobs | 4–5 | Not started |
