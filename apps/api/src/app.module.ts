@@ -1,0 +1,36 @@
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { AppExceptionFilter } from './common/exception.filter';
+import { CsrfMiddleware } from './common/csrf.middleware';
+import { RequestContextMiddleware } from './context/request-context.middleware';
+import { HealthModule } from './health/health.controller';
+import { LocationsModule } from './locations/locations.module';
+import { PrismaModule } from './prisma/prisma.service';
+import { QueueModule } from './queue/queue.service';
+import { SequencesModule } from './sequences/sequences.module';
+import { SettingsModule } from './settings/settings.controller';
+import { UsersModule } from './users/users.module';
+
+@Module({
+  imports: [
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }]),
+    PrismaModule,
+    QueueModule,
+    SequencesModule,
+    AuditModule,
+    AuthModule,
+    LocationsModule,
+    UsersModule,
+    SettingsModule,
+    HealthModule,
+  ],
+  providers: [{ provide: APP_FILTER, useClass: AppExceptionFilter }],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware, CsrfMiddleware).forRoutes('{*path}');
+  }
+}
