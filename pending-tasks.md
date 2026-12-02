@@ -1,0 +1,96 @@
+# Pending tasks
+
+Last updated: 2 December 2026. Finished work is in [done-tasks.md](done-tasks.md).
+
+## Do now: follow-ups from milestone 1
+- [ ] Run `pnpm dev` end to end. Only the built app (`nest build` and `next start`) was tested.
+- [ ] Check the "too many attempts" message in a browser (added after the last e2e run).
+- [ ] Change the local PostgreSQL superuser password (it is `postgres`) and the `glassdesk` role password before the machine is used for anything real.
+- [ ] Install Redis 6.2+ (Docker's Redis 7 works). The local Redis 3.0 is too old for BullMQ. Needed by phase 9.
+- [ ] Decide whether `.vscode/` should be committed or added to `.gitignore`.
+- [ ] Add web unit tests (Vitest) for the location switcher and the forms.
+- [ ] Deploy a test link for the milestone 1 demo (hosting not chosen yet).
+- [ ] Milestone 1 demo for the client, then collect feedback.
+
+## Waiting on the client
+Answers to section 7 of the development plan:
+- [ ] Q1 QuickBooks Online or Desktop. Desktop would change phase 9 completely.
+- [ ] Q3 Payment methods, and whether they want card payments inside the app.
+- [ ] Q4 / Q5 How many locations, when the next one opens, and whether glass moves between them.
+- [ ] Q6 / Q7 Where stock is tracked today, how they order glass, and from which suppliers.
+- [ ] Q8 Over-the-counter glass sales. Decides whether an invoice can exist without a job.
+- [ ] Q9 / Q10 Statements, payment terms, and any other fields needed on dealer invoices.
+- [ ] Q11 Insurance claims and split billing. Big change to invoices if yes.
+- [ ] Q12 Text or email reminders. Not in the 15-week plan.
+- [ ] Q13 One login per technician, or one shared iPad login. The PIN switching is built; confirm it.
+- [ ] Q14 / Q15 Subscription renewal date and go-live deadline.
+
+Questions to add for the client:
+- [ ] Mobile service at customers' homes or sites (needs a service address on jobs)
+- [ ] Two technicians on one job
+- [ ] Tax-exempt customers
+- [ ] Invoice number prefix, and keeping the old job and invoice numbers
+- [ ] Refunds, credit notes, discounts, deposits
+
+Material from the client:
+- [ ] Screen recording: one job from quote to payment, plus the Customers, Inventory and Orders screens
+- [ ] Data export (customers, jobs, payments)
+- [ ] Logo and a sample invoice they like
+- [ ] QuickBooks test company access (milestone 8)
+
+## Milestone 2: Customers and price list (week 3)
+- [ ] Customers API: list with search (name, phone, VIN), get, create, update, soft delete and restore, audit
+- [ ] Vehicles API under a customer, with VIN checks
+- [ ] Customer history (jobs and invoices, location-scoped) and a balance stub
+- [ ] Catalogue API: services and parts, part numbers, price tiers with per-tier overrides, tax rates, disclaimers
+- [ ] Web: customer list and detail, vehicle forms, catalogue screens, price tier editor
+- [ ] Tests: CRUD, search, scoping of customer history
+
+## Milestone 3: Quotes and jobs (weeks 4–5)
+- [ ] Job create and edit with lines; per-line tax snapshot; gap-free job numbers
+- [ ] Status pipeline (quote, scheduled, in progress, completed, invoiced, paid, cancelled) with allowed transitions and status history
+- [ ] PO number and customer GST number, including the PO-required rule
+- [ ] Notes and photos (storage location to be decided: local disk or S3)
+- [ ] Shop-floor job view for the iPad
+- [ ] Tests: transitions, totals, numbering under concurrent requests
+
+## Milestone 4: Calendar (week 6)
+- [ ] Day, week and month views per location, in the location's timezone
+- [ ] Drag to reschedule (audited), drop-off flag, assigned technician
+
+## Milestone 5: Invoices and payments (weeks 7–8)
+- [ ] Create an invoice from a job as a snapshot, with gap-free invoice numbers and void instead of delete
+- [ ] PDF invoice (GST number, PO number, disclaimer)
+- [ ] Manual payments; one payment applied across many invoices; unapplied credit
+- [ ] Monthly customer statements
+- [ ] Decide on cross-location payments (proposed default: owner only)
+
+## Milestone 6: Stock (weeks 9–10)
+- [ ] Append-only stock movement ledger with unit cost
+- [ ] Adjustments, stock counts, low-stock alerts, transfers between locations
+- [ ] Completing a job uses up the parts on it
+- [ ] Opening stock count (today, part numbers only exist as free text in job notes)
+
+## Milestone 7: Ordering (week 11)
+- [ ] Suppliers, purchase orders, partial receiving into the stock ledger
+
+## Milestone 8: QuickBooks (weeks 12–13)
+- [ ] QuickBooks Online Canada connection (OAuth)
+- [ ] BullMQ sync of customers, items, invoices, payments and bills, tagged by location
+- [ ] Sync log, retry, error screen
+
+## Milestone 9: Data transfer and reports (week 14)
+- [ ] Import about 1,850 historical jobs and customers from CSV, keeping their numbers
+- [ ] Pull part numbers out of free-text job notes
+- [ ] Reports: sales, unpaid invoices, stock value, by location
+- [ ] Activity log search and filters, restore screen, CSV export
+
+## Milestone 10: Launch (week 15)
+- [ ] Client testing and fixes
+- [ ] Production hosting, backups, HTTPS (`COOKIE_SECURE=true`), monitoring
+- [ ] Run both systems side by side for a few days, check totals with the client, switch the old system off
+
+## Known limits to keep in mind
+- Raw SQL (`$queryRaw`) is not location-scoped. Only sequences and health use it.
+- One-to-one relations to a location-scoped table can't be filtered when included; the parent record is filtered instead.
+- The login rate limit is per IP, so the whole shop may share one IP. 10 per minute is fine for normal use; raise `LOGIN_RATE_LIMIT` if needed.
