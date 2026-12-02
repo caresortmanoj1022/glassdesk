@@ -1,0 +1,28 @@
+{
+  "name": "glassdesk",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "pnpm --filter @glassdesk/shared build && pnpm -r --parallel --filter \"./apps/*\" --filter @glassdesk/shared dev",
+    "build": "pnpm -r build",
+    "lint": "eslint .",
+    "typecheck": "pnpm --filter @glassdesk/shared build && pnpm -r typecheck",
+    "test": "pnpm --filter @glassdesk/shared build && pnpm -r test",
+    "test:e2e": "pnpm --filter @glassdesk/web test:e2e",
+    "db:migrate": "pnpm --filter @glassdesk/api prisma migrate dev",
+    "db:deploy": "pnpm --filter @glassdesk/api prisma migrate deploy",
+    "db:seed": "pnpm --filter @glassdesk/shared build && pnpm --filter @glassdesk/api db:seed",
+    "db:reset": "pnpm --filter @glassdesk/shared build && pnpm --filter @glassdesk/api prisma migrate reset --force",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.35.0",
+    "eslint": "^9.35.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.4.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.2",
+    "typescript-eslint": "^8.44.0"
+  }
+}
