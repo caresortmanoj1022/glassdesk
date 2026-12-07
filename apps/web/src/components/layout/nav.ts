@@ -25,7 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/jobs', label: 'Jobs', icon: ClipboardList, permission: 'jobs.read', milestone: 3 },
   { href: '/calendar', label: 'Calendar', icon: CalendarDays, permission: 'jobs.read' },
-  { href: '/customers', label: 'Customers', icon: Users, permission: 'customers.read', milestone: 2 },
+  { href: '/customers', label: 'Customers', icon: Users, permission: 'customers.read' },
   { href: '/invoices', label: 'Invoices', icon: ReceiptText, permission: 'invoices.read', milestone: 5 },
   { href: '/stock', label: 'Stock', icon: Boxes, permission: 'reports.read', milestone: 6 },
   { href: '/ordering', label: 'Ordering', icon: Truck, permission: 'reports.read', milestone: 7 },

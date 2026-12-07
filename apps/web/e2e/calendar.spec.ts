@@ -8,7 +8,7 @@ async function login(page: Page, email: string) {
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
-test('manager views the calendar, switches views and opens an appointment', async ({ page }) => {
+test('manager views the calendar, switches views and opens an appointment', async ({ page, hasTouch }) => {
   await login(page, 'manager.nisku@example.com');
   await page.goto('/calendar');
   await expect(page.getByRole('heading', { name: 'Calendar' })).toBeVisible();
@@ -20,8 +20,11 @@ test('manager views the calendar, switches views and opens an appointment', asyn
   await page.getByRole('tab', { name: 'Week' }).click();
 
   // Next week is all future work, so it can be rescheduled from the detail panel.
-  await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByTestId('calendar-event').first().click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  // Overlapping appointments cover each other's middle, so aim at the top-left corner, which always shows.
+  const first = page.getByTestId('calendar-event').first();
+  const corner = { position: { x: 6, y: 6 } };
+  await (hasTouch ? first.tap(corner) : first.click(corner));
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Work')).toBeVisible();
   await expect(dialog.getByText('Total')).toBeVisible();

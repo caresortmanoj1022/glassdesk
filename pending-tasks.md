@@ -1,6 +1,6 @@
 # Pending tasks
 
-Last updated: 2 December 2026. Finished work is in [done-tasks.md](done-tasks.md).
+Last updated: 7 December 2026. Finished work is in [done-tasks.md](done-tasks.md). Today's work is in [working-tasks.md](working-tasks.md).
 
 ## Do now: follow-ups from milestone 1
 - [ ] Run `pnpm dev` end to end. Only the built app (`nest build` and `next start`) was tested.
@@ -38,13 +38,16 @@ Material from the client:
 - [ ] Logo and a sample invoice they like
 - [ ] QuickBooks test company access (milestone 8)
 
-## Milestone 2: Customers and price list (week 3)
-- [ ] Customers API: list with search (name, phone, VIN), get, create, update, soft delete and restore, audit
-- [ ] Vehicles API under a customer, with VIN checks
-- [ ] Customer history (jobs and invoices, location-scoped) and a balance stub
+## Milestone 2: Customers and price list (week 3), customers done
+- [x] Customers API: list with search (name, phone, VIN), get, create, update, soft delete and restore, audit
+- [x] Vehicles API under a customer, with VIN checks
+- [x] Customer history (jobs and invoices, location-scoped) and balance owing
+- [x] Web: customer list and detail, customer and vehicle forms
+- [x] Tests: CRUD, search, scoping of customer history
 - [ ] Catalogue API: services and parts, part numbers, price tiers with per-tier overrides, tax rates, disclaimers
-- [ ] Web: customer list and detail, vehicle forms, catalogue screens, price tier editor
-- [ ] Tests: CRUD, search, scoping of customer history
+- [ ] Web: catalogue screens, price tier editor
+- [ ] Tests for the catalogue
+- [ ] Decide who may change prices (default: owner only) and whether technicians may delete customers
 
 ## Milestone 3: Quotes and jobs (weeks 4–5)
 - [ ] Job create and edit with lines; per-line tax snapshot; gap-free job numbers
@@ -57,7 +60,7 @@ Material from the client:
 ## Milestone 4: Calendar (week 6), mostly done early
 - [x] Day, week and month views per location, in the location's timezone
 - [x] Drag to reschedule (audited), drop-off flag, assigned technician
-- [ ] Run the calendar Playwright tests (`e2e/calendar.spec.ts`). They were blocked by low memory on the dev machine.
+- [x] Run the calendar Playwright tests (`e2e/calendar.spec.ts`): passing on desktop and iPad
 - [ ] Try drag and drop on a real iPad (long-press, then drag).
 - [ ] Create a new appointment by tapping an empty slot (needs job creation from milestone 3)
 - [ ] Decide whether technicians may reschedule (today anyone with `jobs.write` can, technicians included)

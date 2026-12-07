@@ -1,6 +1,6 @@
 # Done tasks
 
-Last updated: 2 December 2026. Covers everything up to the end of client milestone 1 (Foundation).
+Last updated: 7 December 2026. Covers client milestone 1 (Foundation), the calendar, and the customers half of milestone 2.
 Open work is in [pending-tasks.md](pending-tasks.md).
 
 ## Planning and documents
@@ -104,6 +104,22 @@ Open work is in [pending-tasks.md](pending-tasks.md).
   - edit the time, technician and drop-off without dragging (for touch users)
 - [x] 10 API integration tests for the calendar (61 API tests in total).
 - [x] Seed clusters jobs around today, skips Sundays, and gives business accounts half the jobs (4 multi-invoice payments).
+
+## Customers (client milestone 2, first half)
+- [x] API:
+  - `GET /customers` (search, type filter, paging), `GET /customers/:id`, `GET /customers/:id/history`
+  - `POST`, `PATCH`, `DELETE /customers/:id` and `POST /customers/:id/restore`
+  - vehicles under `/customers/:id/vehicles` (add, edit, remove, restore)
+  - `GET /customers/price-tiers` for the price level picker
+- [x] Rules:
+  - a business needs a company name; a retail customer needs a first or last name
+  - the display name is built by the API
+  - a VIN has 17 characters without I, O or Q, and can't be saved twice
+  - customers and vehicles are shared by all locations; their jobs, invoices and balance are location-scoped
+  - every change is audited
+- [x] Web: customer list with search and filter, customer page (contact, vehicles, account figures, jobs, invoices), add and edit forms.
+- [x] 13 API integration tests (74 API tests in total) and 2 browser tests.
+- [x] Calendar browser tests now pass on desktop and iPad (16 browser tests in total).
 
 ## Checks run at the end of milestone 1
 - [x] `pnpm lint`: clean
