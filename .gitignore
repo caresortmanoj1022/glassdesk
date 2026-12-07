@@ -11,4 +11,4 @@ playwright-report/
 apps/web/next-env.d.ts
 
 .vercel
-.env*
+.env*.local
