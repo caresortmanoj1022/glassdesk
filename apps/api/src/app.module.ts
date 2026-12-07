@@ -5,6 +5,7 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { AppExceptionFilter } from './common/exception.filter';
+import { CustomersModule } from './customers/customers.module';
 import { CsrfMiddleware } from './common/csrf.middleware';
 import { RequestContextMiddleware } from './context/request-context.middleware';
 import { HealthModule } from './health/health.controller';
@@ -27,6 +28,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     SettingsModule,
     CalendarModule,
+    CustomersModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AppExceptionFilter }],

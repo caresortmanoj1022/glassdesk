@@ -10,3 +10,4 @@ export * from './schemas/user';
 export * from './schemas/settings';
 export * from './schemas/audit';
 export * from './schemas/calendar';
+export * from './schemas/customer';
