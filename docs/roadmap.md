@@ -26,7 +26,7 @@ Phases follow the brief's ten modules. Milestone numbers and weeks are from the 
 - Users CRUD, location membership, password reset, PIN (owner, and managers for technicians)
 - Business settings and the audit log API
 - Central location scoping (Prisma extension) and request context
-- Web: login, app shell (sidebar, tablet layout), location switcher, settings screens, stub pages for later phases
+- Web: login, app shell (top bar with tabs, bottom bar on phones), location switcher, settings screens, stub pages for later phases
 - Tests: auth, location scoping, shared device; Playwright login flow
 
 ## Phase 2: Customers and vehicles
@@ -57,7 +57,7 @@ BullMQ queue syncing customers, items, invoices, payments and bills, tagged by l
 Activity log UI, restore UI, CSV export. Reports: sales, unpaid invoices, stock value, by location. Import of about 1,850 historical jobs from CSV, keeping their numbers.
 
 ## Open client questions that affect later phases
-- QuickBooks Online or Desktop (phase 9)
+- QuickBooks Online is confirmed (8 Dec 2026). Still open: one QuickBooks company with Location tracking, or one company per location (phase 9)
 - Counter sales without a job (phase 6)
 - Insurance claims (phase 6)
 - SMS/email reminders (not yet in scope)

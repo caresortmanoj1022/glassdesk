@@ -140,7 +140,7 @@ glassdesk/
 │  ├─ prisma/          schema.prisma, migrations, seed.ts
 │  └─ src/             auth, users, locations, settings, audit, sequences,
 │                      context (request ka user/location), prisma (scoping extension)
-├─ apps/web/src/app/   (auth)/login, (app)/ → sidebar + location switcher wala shell
+├─ apps/web/src/app/   (auth)/login, (app)/ → top bar + tabs + location switcher wala shell
 ├─ packages/shared/    zod schemas, enums, money.ts, tax.ts, permissions.ts
 ├─ docs/roadmap.md, CLAUDE.md
 └─ docker-compose.yml, .env.example

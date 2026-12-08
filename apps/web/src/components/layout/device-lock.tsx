@@ -31,8 +31,8 @@ export function DeviceLock({ me }: { me: MeResponse }) {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-sidebar px-4 py-10 text-white">
-      <p className="text-sm text-sidebar-fg">{APP_CONFIG.name} · {me.locations[0]?.name ?? me.user.name}</p>
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-ink px-4 py-10 text-white">
+      <p className="text-sm text-ink-fg">{APP_CONFIG.name} · {me.locations[0]?.name ?? me.user.name}</p>
       {!person ? (
         <>
           <h1 className="mt-2 mb-8 text-3xl font-semibold">Who&apos;s working?</h1>
@@ -41,26 +41,26 @@ export function DeviceLock({ me }: { me: MeResponse }) {
               <button
                 key={u.id}
                 onClick={() => setPerson(u)}
-                className="flex h-28 flex-col items-center justify-center rounded-2xl bg-sidebar-active text-lg font-medium hover:brightness-110"
+                className="flex h-28 flex-col items-center justify-center rounded-2xl bg-ink-raised text-lg font-medium hover:brightness-110"
               >
                 {u.name}
               </button>
             ))}
           </div>
           {users.data?.length === 0 && (
-            <p className="text-sidebar-fg">No one at this location has a PIN yet. A manager can set one under Settings → Users.</p>
+            <p className="text-ink-fg">No one at this location has a PIN yet. A manager can set one under Settings → Users.</p>
           )}
-          <button className="mt-10 h-11 px-4 text-sm text-sidebar-fg underline" onClick={() => logout.mutate()}>
+          <button className="mt-10 h-11 px-4 text-sm text-ink-fg underline" onClick={() => logout.mutate()}>
             Sign this device out
           </button>
         </>
       ) : (
         <div className="flex w-full max-w-xs flex-col items-center">
           <h1 className="mt-2 text-2xl font-semibold">{person.name}</h1>
-          <p className="mb-6 text-sidebar-fg">Enter your PIN</p>
+          <p className="mb-6 text-ink-fg">Enter your PIN</p>
           <div className="mb-6 flex h-6 gap-3" aria-label={`${pin.length} digits entered`}>
             {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (
-              <span key={i} className={`size-4 rounded-full ${i < pin.length ? 'bg-white' : 'border-2 border-sidebar-fg'}`} />
+              <span key={i} className={`size-4 rounded-full ${i < pin.length ? 'bg-white' : 'border-2 border-ink-fg'}`} />
             ))}
           </div>
           {unlock.isError && (
@@ -70,14 +70,14 @@ export function DeviceLock({ me }: { me: MeResponse }) {
           )}
           <div className="grid w-full grid-cols-3 gap-3">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-              <button key={d} onClick={() => press(d)} className="h-18 rounded-2xl bg-sidebar-active text-2xl font-medium hover:brightness-110">
+              <button key={d} onClick={() => press(d)} className="h-18 rounded-2xl bg-ink-raised text-2xl font-medium hover:brightness-110">
                 {d}
               </button>
             ))}
             <button onClick={() => { setPerson(null); setPin(''); unlock.reset(); }} className="flex h-18 items-center justify-center rounded-2xl" aria-label="Back">
               <ArrowLeft className="size-6" />
             </button>
-            <button onClick={() => press('0')} className="h-18 rounded-2xl bg-sidebar-active text-2xl font-medium hover:brightness-110">
+            <button onClick={() => press('0')} className="h-18 rounded-2xl bg-ink-raised text-2xl font-medium hover:brightness-110">
               0
             </button>
             <button onClick={() => setPin(pin.slice(0, -1))} className="flex h-18 items-center justify-center rounded-2xl" aria-label="Delete digit">

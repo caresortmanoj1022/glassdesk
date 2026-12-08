@@ -2,7 +2,7 @@
 
 import { APP_CONFIG } from '@glassdesk/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Gem, Menu, X } from 'lucide-react';
+import { Ellipsis, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -11,57 +11,146 @@ import { useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { DeviceLock } from './device-lock';
 import { LocationSwitcher } from './location-switcher';
-import { NAV_ITEMS } from './nav';
+import { NAV_ITEMS, type NavItem } from './nav';
 import { UserMenu } from './user-menu';
 
-function Brand({ compact }: { compact?: boolean }) {
+/** Brand mark: the product initial on the primary colour with an accent corner. */
+export function BrandMark({ className }: { className?: string }) {
   return (
-    <Link href="/dashboard" className="flex h-16 items-center gap-2 px-4 text-white">
-      <span className="flex size-9 items-center justify-center rounded-lg bg-primary">
-        <Gem className="size-5" />
-      </span>
-      {!compact && <span className="text-lg font-semibold tracking-tight">{APP_CONFIG.name}</span>}
+    <span
+      aria-hidden
+      className={cn(
+        'relative flex size-9 items-center justify-center overflow-hidden rounded-md bg-primary text-base font-bold text-primary-fg',
+        className,
+      )}
+    >
+      {APP_CONFIG.name.charAt(0)}
+      <span className="absolute -top-2 -right-2 size-4 rotate-45 bg-accent" />
+    </span>
+  );
+}
+
+function Brand() {
+  return (
+    <Link href="/dashboard" className="flex h-11 items-center gap-2 pr-2">
+      <BrandMark />
+      <span className="hidden text-lg font-bold tracking-tight sm:block">{APP_CONFIG.name}</span>
     </Link>
   );
 }
 
-function NavLinks({ permissions, variant, onNavigate }: { permissions: string[]; variant: 'full' | 'rail'; onNavigate?: () => void }) {
+function isActive(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Tablet and desktop: a row of tabs under the top bar. Scrolls sideways if it runs out of room. */
+function NavTabs({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
-  const items = NAV_ITEMS.filter((i) => !i.permission || permissions.includes(i.permission));
   return (
-    <nav className="flex flex-col gap-1 px-2" aria-label="Main">
-      {items.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-        const Icon = item.icon;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-              'flex items-center rounded-lg text-sidebar-fg transition-colors hover:bg-white/5 hover:text-white',
-              active && 'bg-sidebar-active text-white',
-              variant === 'full' ? 'h-12 gap-3 px-3 text-sm font-medium' : 'h-16 flex-col justify-center gap-1 text-[11px]',
-            )}
-          >
-            <Icon className={variant === 'full' ? 'size-5' : 'size-6'} />
-            <span>{item.label}</span>
-            {variant === 'full' && item.milestone && (
-              <span className="ml-auto rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-sidebar-fg">soon</span>
-            )}
-          </Link>
-        );
-      })}
+    <nav className="hidden overflow-x-auto border-t border-border md:block" aria-label="Main">
+      <div className="mx-auto flex w-full max-w-7xl gap-1 px-4 sm:px-6 lg:px-8">
+        {items.map((item) => {
+          const active = isActive(pathname, item.href);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'relative flex h-12 shrink-0 items-center gap-2 px-3 text-sm font-medium text-muted transition-colors hover:text-fg',
+                active && 'text-fg after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t after:bg-accent',
+                item.milestone && !active && 'opacity-60',
+              )}
+            >
+              <Icon className={cn('hidden size-[18px] lg:block', active && 'text-primary')} />
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
 
+const BAR_SLOTS = 4;
+
+/** Phone: a thumb-reach bar with the main screens and a "More" sheet for the rest. */
+function BottomBar({ items, onMore, moreOpen }: { items: NavItem[]; onMore: () => void; moreOpen: boolean }) {
+  const pathname = usePathname();
+  // Screens that already exist come first; unbuilt ones live under "More".
+  const ordered = [...items.filter((i) => !i.milestone), ...items.filter((i) => i.milestone)];
+  const shown = ordered.length <= BAR_SLOTS + 1 ? ordered : ordered.slice(0, BAR_SLOTS);
+  const hasMore = shown.length < ordered.length;
+  const moreActive = hasMore && !shown.some((i) => isActive(pathname, i.href));
+  const cell = 'flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted';
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      aria-label="Main"
+    >
+      {shown.map((item) => {
+        const active = isActive(pathname, item.href);
+        const Icon = item.icon;
+        return (
+          <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} className={cn(cell, active && 'text-primary')}>
+            <Icon className="size-6" />
+            {item.label}
+          </Link>
+        );
+      })}
+      {hasMore && (
+        <button className={cn(cell, (moreActive || moreOpen) && 'text-primary')} aria-expanded={moreOpen} onClick={onMore}>
+          <Ellipsis className="size-6" />
+          More
+        </button>
+      )}
+    </nav>
+  );
+}
+
+function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }) {
+  const pathname = usePathname();
+  return (
+    <div className="fixed inset-0 z-40 md:hidden">
+      <button className="absolute inset-0 bg-black/40" aria-label="Close menu" onClick={onClose} />
+      <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-sm font-semibold">All screens</p>
+          <button className="flex size-11 items-center justify-center rounded-lg hover:bg-surface-2" aria-label="Close menu" onClick={onClose}>
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {items.map((item) => {
+            const active = isActive(pathname, item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onClose}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex h-20 flex-col items-center justify-center gap-1.5 rounded-lg border border-border text-xs font-medium',
+                  active ? 'border-primary bg-primary-soft text-primary' : 'text-fg',
+                )}
+              >
+                <Icon className="size-6" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
- * Responsive shell:
- *  - desktop / iPad landscape (lg+): full sidebar
- *  - iPad portrait (md): icon rail with labels
- *  - phone: top bar + slide-over drawer
+ * Responsive shell, with no sidebar so screens get the full width:
+ *  - tablet and desktop (md+): top bar plus a row of tabs
+ *  - phone: top bar plus a bottom bar with a "More" sheet
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const me = useMe();
@@ -84,51 +173,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const data = me.data;
   if (data.user.role === 'SHARED_DEVICE' && !data.actingUser) return <DeviceLock me={data} />;
 
+  const items = NAV_ITEMS.filter((i) => !i.permission || data.permissions.includes(i.permission));
+
   return (
-    <div className="min-h-dvh md:flex">
-      {/* rail (md) and full sidebar (lg) */}
-      <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col bg-sidebar md:flex md:w-20 lg:w-64">
-        <div className="lg:hidden">
-          <Brand compact />
-        </div>
-        <div className="hidden lg:block">
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-30 bg-surface/95 shadow-[0_1px_0_var(--color-border)] backdrop-blur">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
           <Brand />
-        </div>
-        <div className="mt-2 flex-1 overflow-y-auto">
-          <div className="lg:hidden">
-            <NavLinks permissions={data.permissions} variant="rail" />
-          </div>
-          <div className="hidden lg:block">
-            <NavLinks permissions={data.permissions} variant="full" />
-          </div>
-        </div>
-      </aside>
-
-      {/* phone drawer */}
-      {drawer && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <button className="absolute inset-0 bg-black/40" aria-label="Close menu" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-sidebar">
-            <div className="flex items-center justify-between pr-2">
-              <Brand />
-              <button className="flex size-11 items-center justify-center text-sidebar-fg" aria-label="Close menu" onClick={() => setDrawer(false)}>
-                <X className="size-5" />
-              </button>
-            </div>
-            <NavLinks permissions={data.permissions} variant="full" onNavigate={() => setDrawer(false)} />
-          </aside>
-        </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-surface/95 px-3 backdrop-blur sm:px-6">
-          <button
-            className="flex size-11 items-center justify-center rounded-lg hover:bg-surface-2 md:hidden"
-            aria-label="Open menu"
-            onClick={() => setDrawer(true)}
-          >
-            <Menu className="size-5" />
-          </button>
           <LocationSwitcher me={data} />
           <div className="ml-auto flex items-center gap-2">
             {data.actingUser && (
@@ -142,9 +193,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
             <UserMenu me={data} onLock={() => lock.mutate()} />
           </div>
-        </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
-      </div>
+        </div>
+        <NavTabs items={items} />
+      </header>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-8 lg:px-8">{children}</main>
+
+      <BottomBar items={items} moreOpen={drawer} onMore={() => setDrawer((v) => !v)} />
+      {drawer && <MoreSheet items={items} onClose={() => setDrawer(false)} />}
     </div>
   );
 }

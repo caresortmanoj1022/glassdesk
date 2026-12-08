@@ -2,9 +2,9 @@
 
 import { APP_CONFIG, loginSchema } from '@glassdesk/shared';
 import { useMutation } from '@tanstack/react-query';
-import { Gem } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
+import { BrandMark } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
@@ -57,22 +57,26 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-sidebar px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex items-center justify-center gap-3 text-white">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-primary">
-            <Gem className="size-6" />
-          </span>
-          <span className="text-2xl font-semibold tracking-tight">{APP_CONFIG.name}</span>
+    <main className="grid min-h-dvh lg:grid-cols-[2fr_3fr]">
+      <section className="flex flex-col justify-between gap-6 bg-ink px-6 py-8 text-white lg:px-12 lg:py-12">
+        <div className="flex items-center gap-3">
+          <BrandMark className="size-11 text-xl" />
+          <span className="text-2xl font-bold tracking-tight">{APP_CONFIG.name}</span>
         </div>
-        <div className="rounded-2xl bg-surface p-6 shadow-xl">
-          <h1 className="mb-1 text-xl font-semibold">Sign in</h1>
+        <p className="hidden max-w-xs text-3xl leading-tight font-semibold lg:block">
+          Every job, every pane, every location <span className="text-accent">in one place.</span>
+        </p>
+        <span />
+      </section>
+      <section className="flex items-start justify-center px-4 py-10 lg:items-center">
+        <div className="w-full max-w-sm">
+          <h1 className="mb-1 text-2xl font-bold tracking-tight">Sign in</h1>
           <p className="mb-6 text-sm text-muted">Use your work email. Shared shop iPads sign in with the device account.</p>
           <Suspense>
             <LoginForm />
           </Suspense>
         </div>
-      </div>
+      </section>
     </main>
   );
 }
