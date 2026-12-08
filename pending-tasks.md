@@ -14,7 +14,8 @@ Last updated: 7 December 2026. Finished work is in [done-tasks.md](done-tasks.md
 
 ## Waiting on the client
 Answers to section 7 of the development plan:
-- [ ] Q1 QuickBooks Online or Desktop. Desktop would change phase 9 completely.
+- [x] Q1 QuickBooks Online or Desktop. Answered 8 Dec 2026: QuickBooks Online, through its API, "location wise".
+- [ ] Q1b What "location wise" means in QuickBooks: one company file with Location tracking (needs QBO Plus or Advanced), or a separate company file per location. Decides whether the connection is stored per business or per location.
 - [ ] Q3 Payment methods, and whether they want card payments inside the app.
 - [ ] Q4 / Q5 How many locations, when the next one opens, and whether glass moves between them.
 - [ ] Q6 / Q7 Where stock is tracked today, how they order glass, and from which suppliers.
@@ -82,7 +83,7 @@ Material from the client:
 - [ ] Suppliers, purchase orders, partial receiving into the stock ledger
 
 ## Milestone 8: QuickBooks (weeks 12–13)
-- [ ] QuickBooks Online Canada connection (OAuth)
+- [ ] QuickBooks Online Canada connection (OAuth), per business or per location depending on Q1b
 - [ ] BullMQ sync of customers, items, invoices, payments and bills, tagged by location
 - [ ] Sync log, retry, error screen
 
