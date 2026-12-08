@@ -10,6 +10,8 @@ const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Hide the dev-only Next.js badge so it stays out of demos and recordings.
+  devIndicators: false,
   // Linting runs once at the repo root (pnpm lint).
   eslint: { ignoreDuringBuilds: true },
   env: { SESSION_COOKIE_NAME: process.env.SESSION_COOKIE_NAME ?? 'gd_session' },
