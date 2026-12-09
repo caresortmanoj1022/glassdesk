@@ -12,3 +12,4 @@ export * from './schemas/audit';
 export * from './schemas/calendar';
 export * from './schemas/customer';
 export * from './schemas/catalog';
+export * from './schemas/job';

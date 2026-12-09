@@ -115,6 +115,21 @@ describe('scoped client (central location filter)', () => {
     expect(await prisma.system.job.count()).toBe(2);
   });
 
+  it('lets a transaction add children to a job it just created, and still blocks other locations', async () => {
+    await asManagerA(async () => {
+      await prisma.db.$transaction(async (tx) => {
+        const job = await tx.job.create({ data: { number: 50, locationId: fx.locA, customerId: fx.customer, createdById: fx.managerA } });
+        await tx.jobStatusChange.create({ data: { jobId: job.id, toStatus: 'QUOTE', changedById: fx.managerA } });
+        await expect(
+          tx.jobStatusChange.create({ data: { jobId: fx.jobB, toStatus: 'QUOTE', changedById: fx.managerA } }),
+        ).rejects.toBeInstanceOf(LocationScopeError);
+      });
+    });
+    // The new job and its history were written; nothing was written to the other location's job.
+    expect(await prisma.system.jobStatusChange.count({ where: { job: { number: 50 } } })).toBe(1);
+    expect(await prisma.system.jobStatusChange.count({ where: { jobId: fx.jobB } })).toBe(0);
+  });
+
   it('filters list relations included from global models', async () => {
     const customer = await asManagerA(() =>
       prisma.db.customer.findUniqueOrThrow({

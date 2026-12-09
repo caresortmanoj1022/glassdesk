@@ -246,6 +246,27 @@ function assertNoNestedScopedWrites(model: string, data: unknown): void {
   }
 }
 
+/**
+ * Records this request created through the guard, per model. A child written in the same
+ * transaction as its parent (job lines right after the job) cannot see the parent through
+ * `base`, which is outside the transaction. The parent already passed its own location check,
+ * so it counts as visible. Keyed by the request's auth object, so nothing outlives the request.
+ */
+const createdInRequest = new WeakMap<AuthContext, Map<string, Set<string>>>();
+
+function rememberCreated(auth: AuthContext, model: string, id: unknown): void {
+  if (typeof id !== 'string') return;
+  let byModel = createdInRequest.get(auth);
+  if (!byModel) createdInRequest.set(auth, (byModel = new Map()));
+  let set = byModel.get(model);
+  if (!set) byModel.set(model, (set = new Set()));
+  set.add(id);
+}
+
+function wasCreatedInRequest(auth: AuthContext, model: string, id: unknown): boolean {
+  return typeof id === 'string' && !!createdInRequest.get(auth)?.get(model)?.has(id);
+}
+
 async function checkCreate(
   base: PrismaClient,
   model: string,
@@ -267,6 +288,7 @@ async function checkCreate(
     case 'parent': {
       if (ids === 'ALL') return;
       const parentId = data[rule.field];
+      if (wasCreatedInRequest(auth, rule.parent, parentId)) return;
       const parentDef = SCOPES[rule.parent]!;
       const delegate = (base as unknown as Record<string, { count: (a: unknown) => Promise<number> }>)[
         lowerFirst(rule.parent)
@@ -345,7 +367,9 @@ export function createScopedClient(base: PrismaClient) {
               assertNoNestedScopedWrites(model, row);
               await checkCreate(base, model, def, row, auth);
             }
-            return query(a);
+            const created = await query(a);
+            if (operation === 'create') rememberCreated(auth, model, (created as { id?: unknown } | null)?.id);
+            return created;
           }
 
           if (operation === 'upsert') {

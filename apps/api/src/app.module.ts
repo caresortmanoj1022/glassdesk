@@ -9,6 +9,7 @@ import { AppExceptionFilter } from './common/exception.filter';
 import { CustomersModule } from './customers/customers.module';
 import { CsrfMiddleware } from './common/csrf.middleware';
 import { RequestContextMiddleware } from './context/request-context.middleware';
+import { JobsModule } from './jobs/jobs.controller';
 import { HealthModule } from './health/health.controller';
 import { LocationsModule } from './locations/locations.module';
 import { PrismaModule } from './prisma/prisma.service';
@@ -31,6 +32,7 @@ import { UsersModule } from './users/users.module';
     CalendarModule,
     CustomersModule,
     CatalogModule,
+    JobsModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AppExceptionFilter }],
