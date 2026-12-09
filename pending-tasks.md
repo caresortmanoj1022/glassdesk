@@ -1,6 +1,6 @@
 # Pending tasks
 
-Last updated: 7 December 2026. Finished work is in [done-tasks.md](done-tasks.md). Today's work is in [working-tasks.md](working-tasks.md).
+Last updated: 9 December 2026. Finished work is in [done-tasks.md](done-tasks.md). Today's work is in [working-tasks.md](working-tasks.md).
 
 ## Do now: follow-ups from milestone 1
 - [ ] Run `pnpm dev` end to end. Only the built app (`nest build` and `next start`) was tested.
@@ -39,24 +39,27 @@ Material from the client:
 - [ ] Logo and a sample invoice they like
 - [ ] QuickBooks test company access (milestone 8)
 
-## Milestone 2: Customers and price list (week 3), customers done
+## Milestone 2: Customers and price list (week 3), built
 - [x] Customers API: list with search (name, phone, VIN), get, create, update, soft delete and restore, audit
 - [x] Vehicles API under a customer, with VIN checks
 - [x] Customer history (jobs and invoices, location-scoped) and balance owing
 - [x] Web: customer list and detail, customer and vehicle forms
 - [x] Tests: CRUD, search, scoping of customer history
-- [ ] Catalogue API: services and parts, part numbers, price tiers with per-tier overrides, tax rates, disclaimers
-- [ ] Web: catalogue screens, price tier editor
-- [ ] Tests for the catalogue
-- [ ] Decide who may change prices (default: owner only) and whether technicians may delete customers
+- [x] Catalogue API: services and parts, part numbers, price levels with per-level prices, tax rates, disclaimers
+- [x] Web: Price list screen (services and parts, price levels, tax and disclaimers)
+- [x] Tests for the catalogue (API and Playwright)
+- [ ] Client to confirm: only the owner changes prices (built that way), and whether technicians may delete customers (today they can)
 
-## Milestone 3: Quotes and jobs (weeks 4–5)
-- [ ] Job create and edit with lines; per-line tax snapshot; gap-free job numbers
-- [ ] Status pipeline (quote, scheduled, in progress, completed, invoiced, paid, cancelled) with allowed transitions and status history
-- [ ] PO number and customer GST number, including the PO-required rule
-- [ ] Notes and photos (storage location to be decided: local disk or S3)
-- [ ] Shop-floor job view for the iPad
-- [ ] Tests: transitions, totals, numbering under concurrent requests
+## Milestone 3: Quotes and jobs (weeks 4–5), mostly built
+- [x] Job create and edit with lines; per-line tax snapshot; gap-free job numbers
+- [x] Status pipeline with allowed transitions and status history (invoiced and paid are set by milestone 5)
+- [x] PO number and customer GST number; jobs show "PO missing" for customers who need one
+- [x] Shop notes
+- [ ] Photos (storage location to be decided: local disk or S3)
+- [ ] Shop-floor job view for the iPad (the job page works on the iPad; a simpler technician view is not built)
+- [x] Tests: transitions, totals, numbering under concurrent requests (API), job flow (Playwright)
+- [ ] Client to confirm: block invoicing without a PO number (planned for milestone 5), or block earlier?
+- [ ] Client to confirm: may technicians cancel jobs and reopen completed ones (today anyone with job access can)
 
 ## Milestone 4: Calendar (week 6), mostly done early
 - [x] Day, week and month views per location, in the location's timezone
