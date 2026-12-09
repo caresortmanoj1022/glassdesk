@@ -8,6 +8,8 @@ export const APP_CONFIG = {
   locale: 'en-CA',
   defaultTimezone: 'America/Edmonton',
   defaultProvince: 'AB',
+  /** The client's own business branding, shown in the app header and sign-in page. */
+  clientBrand: { name: 'Perfect Auto Glass', logo: '/brand/client-logo.png', logoWidth: 1581, logoHeight: 444 },
 } as const;
 
 /** Header the web client sends on every API call; part of CSRF defence. */

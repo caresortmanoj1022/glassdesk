@@ -3,6 +3,7 @@
 import { APP_CONFIG } from '@glassdesk/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, X } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -14,27 +15,25 @@ import { LocationSwitcher } from './location-switcher';
 import { NAV_ITEMS, type NavItem } from './nav';
 import { UserMenu } from './user-menu';
 
-/** Brand mark: the product initial on the primary colour with an accent corner. */
-export function BrandMark({ className }: { className?: string }) {
+/** The client's logo; the product name stays as accessible text. */
+export function ClientLogo({ className }: { className?: string }) {
+  const brand = APP_CONFIG.clientBrand;
   return (
-    <span
-      aria-hidden
-      className={cn(
-        'relative flex size-9 items-center justify-center overflow-hidden rounded-md bg-primary text-base font-bold text-primary-fg',
-        className,
-      )}
-    >
-      {APP_CONFIG.name.charAt(0)}
-      <span className="absolute -top-2 -right-2 size-4 rotate-45 bg-accent" />
-    </span>
+    <Image
+      src={brand.logo}
+      alt={brand.name}
+      width={brand.logoWidth}
+      height={brand.logoHeight}
+      priority
+      className={cn('h-auto w-auto', className)}
+    />
   );
 }
 
 function Brand() {
   return (
-    <Link href="/dashboard" className="flex h-11 items-center gap-2 pr-2">
-      <BrandMark />
-      <span className="hidden text-lg font-bold tracking-tight sm:block">{APP_CONFIG.name}</span>
+    <Link href="/dashboard" className="flex h-11 shrink-0 items-center pr-2" aria-label={`${APP_CONFIG.clientBrand.name}, go to dashboard`}>
+      <ClientLogo className="h-8 sm:h-10" />
     </Link>
   );
 }

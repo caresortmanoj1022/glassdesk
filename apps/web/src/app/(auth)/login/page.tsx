@@ -4,7 +4,7 @@ import { APP_CONFIG, loginSchema } from '@glassdesk/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import { BrandMark } from '@/components/layout/app-shell';
+import { ClientLogo } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
@@ -58,19 +58,16 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <main className="grid min-h-dvh lg:grid-cols-[2fr_3fr]">
-      <section className="flex flex-col justify-between gap-6 bg-ink px-6 py-8 text-white lg:px-12 lg:py-12">
-        <div className="flex items-center gap-3">
-          <BrandMark className="size-11 text-xl" />
-          <span className="text-2xl font-bold tracking-tight">{APP_CONFIG.name}</span>
-        </div>
-        <p className="hidden max-w-xs text-3xl leading-tight font-semibold lg:block">
-          Every job, every pane, every location <span className="text-accent">in one place.</span>
+      <section className="flex flex-col justify-center gap-10 border-b border-border bg-surface px-6 py-8 lg:border-r lg:border-b-0 lg:px-12">
+        <ClientLogo className="mx-auto w-full max-w-64 lg:mx-0 lg:max-w-sm" />
+        <p className="hidden max-w-sm text-3xl leading-tight font-semibold text-fg lg:block">
+          Every job, every pane, every location <span className="text-primary">in one place.</span>
         </p>
-        <span />
+        <div className="hidden h-1 w-24 rounded bg-accent lg:block" />
       </section>
       <section className="flex items-start justify-center px-4 py-10 lg:items-center">
         <div className="w-full max-w-sm">
-          <h1 className="mb-1 text-2xl font-bold tracking-tight">Sign in</h1>
+          <h1 className="mb-1 text-2xl font-bold tracking-tight">Sign in to {APP_CONFIG.name}</h1>
           <p className="mb-6 text-sm text-muted">Use your work email. Shared shop iPads sign in with the device account.</p>
           <Suspense>
             <LoginForm />
