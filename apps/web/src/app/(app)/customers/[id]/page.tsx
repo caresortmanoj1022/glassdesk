@@ -50,6 +50,7 @@ export default function CustomerPage() {
   const { id } = useParams<{ id: string }>();
   const me = useMe().data;
   const canWrite = useCan('customers.write');
+  const canWriteJobs = useCan('jobs.write');
   const customer = useCustomer(id);
   const history = useCustomerHistory(id);
   const [editing, setEditing] = useState(false);
@@ -221,12 +222,20 @@ export default function CustomerPage() {
           </Card>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex-row items-center justify-between gap-3">
               <CardTitle>Jobs</CardTitle>
+              {canWriteJobs && !c.deletedAt && (
+                <Button variant="secondary" size="sm" asChild>
+                  <Link href={`/jobs/new?customer=${c.id}`}>
+                    <Plus /> New job
+                  </Link>
+                </Button>
+              )}
             </CardHeader>
             <ul className="divide-y divide-border text-sm">
               {h?.jobs.map((j) => (
-                <li key={j.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+                <li key={j.id}>
+                  <Link href={`/jobs/${j.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-2">
                   <span className="w-14 font-medium tabular-nums">#{j.number}</span>
                   <span className="min-w-40 flex-1">
                     {j.title}
@@ -238,6 +247,7 @@ export default function CustomerPage() {
                   </span>
                   <Badge tone={JOB_STATUS[j.status].tone}>{JOB_STATUS[j.status].label}</Badge>
                   <span className="w-24 text-right tabular-nums">{formatCents(j.totalCents)}</span>
+                  </Link>
                 </li>
               ))}
               {h && h.jobs.length === 0 && <li className="px-5 py-4 text-muted">No jobs at {scope}.</li>}

@@ -1,0 +1,359 @@
+'use client';
+
+import { formatCents, JOB_STATUS_LABELS, type JobDto, type JobStatus } from '@glassdesk/shared';
+import { DateTime } from 'luxon';
+import { ArrowLeft, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, User } from 'lucide-react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { JobEditor } from '@/components/jobs/job-editor';
+import { JobStatusBadge } from '@/components/jobs/status-badge';
+import { useJob, useJobMutation } from '@/components/jobs/use-jobs';
+import { Button } from '@/components/ui/button';
+import { Alert, Badge, Card, CardBody, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/input';
+import { api, errorMessage } from '@/lib/api';
+import { useMe } from '@/lib/queries';
+
+/** Button wording for each move, from the person's point of view. */
+const ACTION: Record<JobStatus, string> = {
+  QUOTE: 'Back to quote',
+  SCHEDULED: 'Mark scheduled',
+  IN_PROGRESS: 'Start work',
+  COMPLETED: 'Complete job',
+  INVOICED: 'Invoice',
+  PAID: 'Paid',
+  CANCELLED: 'Cancel job',
+};
+
+function actionLabel(from: JobStatus, to: JobStatus): string {
+  if (to === 'IN_PROGRESS' && from === 'COMPLETED') return 'Reopen';
+  if (to === 'SCHEDULED' && from === 'IN_PROGRESS') return 'Back to scheduled';
+  if (to === 'QUOTE' && from === 'CANCELLED') return 'Reopen as quote';
+  return ACTION[to];
+}
+
+function NotesCard({ job }: { job: JobDto }) {
+  const [body, setBody] = useState('');
+  const add = useJobMutation((text: string) => api.post(`/jobs/${job.id}/notes`, { body: text }));
+  const remove = useJobMutation((noteId: string) => api.delete(`/jobs/${job.id}/notes/${noteId}`));
+  const me = useMe().data;
+  const myId = me?.actingUser?.id ?? me?.user.id;
+  const canWrite = !!me?.permissions.includes('jobs.write') && !job.deletedAt;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Shop notes</CardTitle>
+        <p className="text-sm text-muted">Only staff see these.</p>
+      </CardHeader>
+      <CardBody className="flex flex-col gap-3">
+        {canWrite && (
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (body.trim()) add.mutate(body, { onSuccess: () => setBody('') });
+            }}
+          >
+            <Field label="Add a note" htmlFor="note-body">
+              <textarea
+                id="note-body"
+                rows={2}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-base sm:text-sm"
+              />
+            </Field>
+            {add.isError && <Alert>{errorMessage(add.error)}</Alert>}
+            <Button type="submit" variant="secondary" className="self-end" disabled={add.isPending || !body.trim()}>
+              Add note
+            </Button>
+          </form>
+        )}
+        {job.notes.length === 0 && <p className="text-sm text-muted">No notes yet.</p>}
+        {job.notes.map((n) => (
+          <div key={n.id} className="flex items-start gap-2 border-t border-border pt-3" data-testid="job-note">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm whitespace-pre-line">{n.body}</p>
+              <p className="mt-1 text-xs text-muted">
+                {n.author?.name ?? 'Someone'} · {DateTime.fromISO(n.createdAt).toFormat('d LLL yyyy, h:mm a')}
+              </p>
+            </div>
+            {canWrite && n.author?.id === myId && (
+              <Button variant="ghost" size="icon" aria-label="Delete note" onClick={() => remove.mutate(n.id)}>
+                <Trash2 />
+              </Button>
+            )}
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  );
+}
+
+export default function JobPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const me = useMe().data;
+  const job = useJob(id);
+  const [editing, setEditing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState('');
+  const status = useJobMutation((body: { to: JobStatus; reason?: string }) => api.post<JobDto>(`/jobs/${id}/status`, body));
+  const remove = useJobMutation(() => api.delete(`/jobs/${id}`));
+  const restore = useJobMutation(() => api.post(`/jobs/${id}/restore`));
+
+  if (job.isPending) return <p className="text-muted">Loading…</p>;
+  if (job.isError) return <Alert>{errorMessage(job.error)}</Alert>;
+  const j = job.data;
+  const zone = me?.locations.find((l) => l.id === j.locationId)?.timezone ?? 'America/Edmonton';
+  const when = (iso: string | null, fmt = 'ccc d LLL yyyy, h:mm a') => (iso ? DateTime.fromISO(iso, { zone }).toFormat(fmt) : null);
+  const err = status.error ?? remove.error ?? restore.error;
+
+  if (editing) {
+    return (
+      <>
+        <PageTitle j={j} />
+        <JobEditor job={j} onSaved={() => setEditing(false)} onCancel={() => setEditing(false)} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageTitle j={j} />
+      {err && <Alert>{errorMessage(err)}</Alert>}
+
+      <div className="my-4 flex flex-wrap gap-2">
+        {j.allowedTransitions
+          .filter((t) => t !== 'CANCELLED')
+          .map((t) => (
+            <Button
+              key={t}
+              variant={t === 'QUOTE' || (t === 'SCHEDULED' && j.status === 'IN_PROGRESS') || (t === 'IN_PROGRESS' && j.status === 'COMPLETED') ? 'secondary' : 'primary'}
+              disabled={status.isPending || (t === 'SCHEDULED' && !j.scheduledStart)}
+              title={t === 'SCHEDULED' && !j.scheduledStart ? 'Add a date and time first' : undefined}
+              onClick={() => status.mutate({ to: t })}
+            >
+              {actionLabel(j.status, t)}
+            </Button>
+          ))}
+        {j.canEdit && (
+          <Button variant="secondary" onClick={() => setEditing(true)}>
+            <Pencil /> Edit
+          </Button>
+        )}
+        {j.allowedTransitions.includes('CANCELLED') && (
+          <Button variant="ghost" className="text-danger" onClick={() => setCancelling(true)}>
+            Cancel job
+          </Button>
+        )}
+        {j.canDelete && (
+          <Button
+            variant="ghost"
+            onClick={() => confirm(`Delete job #${j.number}? It can be restored later.`) && remove.mutate(undefined, { onSuccess: () => router.push('/jobs') })}
+          >
+            <Trash2 /> Delete
+          </Button>
+        )}
+        {j.deletedAt && me?.permissions.includes('jobs.write') && (
+          <Button variant="secondary" onClick={() => restore.mutate(undefined)}>
+            <RotateCcw /> Restore
+          </Button>
+        )}
+      </div>
+
+      {j.poMissing && (
+        <p className="mb-4 rounded-lg bg-warning-soft px-4 py-3 text-sm">
+          {j.customerName} needs a PO number on every invoice. Add it before the job is invoiced.
+        </p>
+      )}
+      {j.status === 'CANCELLED' && j.cancelReason && (
+        <p className="mb-4 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">Cancelled: {j.cancelReason}</p>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
+        <div className="flex flex-col gap-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>Work</CardTitle>
+            </CardHeader>
+            <div className="divide-y divide-border">
+              {j.lines.map((l) => (
+                <div key={l.id} className="flex items-start gap-3 px-5 py-3" data-testid="job-line">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{l.description}</p>
+                    <p className="text-sm text-muted">
+                      {[l.code, `${l.quantity.replace(/\.?0+$/, '')} × ${formatCents(l.unitPriceCents)}`, l.taxable ? `${l.taxCode ?? 'Tax'} ${l.taxRateBps / 100}%` : 'No GST']
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <span className="font-medium tabular-nums">{formatCents(l.lineSubtotalCents)}</span>
+                </div>
+              ))}
+              {j.lines.length === 0 && <p className="px-5 py-6 text-center text-sm text-muted">No work added yet.</p>}
+            </div>
+            <CardBody className="border-t border-border">
+              <dl className="ml-auto grid max-w-xs grid-cols-2 gap-y-1 text-sm">
+                <dt className="text-muted">Subtotal</dt>
+                <dd className="text-right tabular-nums">{formatCents(j.subtotalCents)}</dd>
+                <dt className="text-muted">GST</dt>
+                <dd className="text-right tabular-nums">{formatCents(j.taxCents)}</dd>
+                <dt className="font-semibold">Total</dt>
+                <dd className="text-right font-semibold tabular-nums" data-testid="job-total">
+                  {formatCents(j.totalCents)}
+                </dd>
+              </dl>
+            </CardBody>
+          </Card>
+          <NotesCard job={j} />
+        </div>
+
+        <div className="flex flex-col gap-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>Customer</CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-2 text-sm">
+              <Link href={`/customers/${j.customerId}`} className="flex min-h-9 items-center gap-2 font-medium text-primary">
+                <User className="size-4" /> {j.customerName}
+              </Link>
+              {j.customerPhone && (
+                <a href={`tel:${j.customerPhone}`} className="flex min-h-9 items-center gap-2 text-primary">
+                  <Phone className="size-4" /> {j.customerPhone}
+                </a>
+              )}
+              {j.customerEmail && (
+                <a href={`mailto:${j.customerEmail}`} className="flex min-h-9 items-center gap-2 break-all text-primary">
+                  <Mail className="size-4" /> {j.customerEmail}
+                </a>
+              )}
+              {j.vehicle && (
+                <p className="flex items-start gap-2 pt-2">
+                  <CarFront className="mt-0.5 size-4 text-muted" />
+                  <span>
+                    {j.vehicle}
+                    {j.vehicleVin && <span className="block font-mono text-xs text-muted">VIN {j.vehicleVin}</span>}
+                    {j.vehiclePlate && <span className="block text-xs text-muted">Plate {j.vehiclePlate}</span>}
+                  </span>
+                </p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Schedule</CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-2 text-sm">
+              {j.scheduledStart ? (
+                <p className="flex items-center gap-2">
+                  <CalendarClock className="size-4 text-muted" />
+                  {when(j.scheduledStart)} – {when(j.scheduledEnd, 'h:mm a')}
+                </p>
+              ) : (
+                <p className="text-muted">Not booked yet.</p>
+              )}
+              <p>Technician: {j.assignedUser?.name ?? 'Unassigned'}</p>
+              {j.isDropOff && (
+                <p className="flex items-center gap-2">
+                  <KeyRound className="size-4 text-muted" /> Drop-off
+                </p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Details</CardTitle>
+            </CardHeader>
+            <CardBody>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted">PO number</dt>
+                <dd>{j.poNumber ?? (j.customerPoRequired ? <Badge tone="warning">Missing</Badge> : '-')}</dd>
+                <dt className="text-muted">Customer GST no.</dt>
+                <dd>{j.customerGstNumber ?? '-'}</dd>
+                <dt className="text-muted">Price level</dt>
+                <dd>{j.priceTierName ?? 'Default'}</dd>
+                <dt className="text-muted">Created</dt>
+                <dd>
+                  {when(j.createdAt, 'd LLL yyyy')}
+                  {j.createdBy ? ` by ${j.createdBy.name}` : ''}
+                </dd>
+              </dl>
+              {j.customerNotes && <p className="mt-3 border-t border-border pt-3 text-sm whitespace-pre-line">{j.customerNotes}</p>}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>History</CardTitle>
+            </CardHeader>
+            <CardBody>
+              <ol className="flex flex-col gap-2 text-sm" data-testid="job-history">
+                {j.statusChanges.map((s) => (
+                  <li key={s.id}>
+                    <span className="font-medium">{JOB_STATUS_LABELS[s.toStatus]}</span>
+                    <span className="text-muted">
+                      {' '}
+                      · {when(s.changedAt, 'd LLL, h:mm a')}
+                      {s.changedBy ? ` · ${s.changedBy.name}` : ''}
+                    </span>
+                    {s.reason && <span className="block text-muted">{s.reason}</span>}
+                  </li>
+                ))}
+              </ol>
+            </CardBody>
+          </Card>
+        </div>
+      </div>
+
+      <Dialog open={cancelling} onOpenChange={setCancelling}>
+        {cancelling && (
+          <DialogContent title={`Cancel job #${j.number}?`} description="The job stays on record and can be reopened as a quote.">
+            <form
+              className="flex flex-col gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                status.mutate({ to: 'CANCELLED', reason }, { onSuccess: () => setCancelling(false) });
+              }}
+            >
+              <Field label="Reason" htmlFor="cancel-reason">
+                <textarea
+                  id="cancel-reason"
+                  rows={3}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-base sm:text-sm"
+                />
+              </Field>
+              <Button type="submit" variant="danger" disabled={!reason.trim() || status.isPending}>
+                Cancel job
+              </Button>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+function PageTitle({ j }: { j: JobDto }) {
+  return (
+    <>
+      <Link href="/jobs" className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted">
+        <ArrowLeft className="size-4" /> Jobs
+      </Link>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          #{j.number} · {j.customerName}
+        </h1>
+        <JobStatusBadge status={j.status} />
+        <Badge>{j.locationCode}</Badge>
+        {j.deletedAt && <Badge tone="danger">Deleted</Badge>}
+      </div>
+    </>
+  );
+}

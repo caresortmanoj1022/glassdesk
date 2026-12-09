@@ -42,7 +42,7 @@ export function useCustomers(filter: CustomerFilter) {
 }
 
 export function useCustomer(id: string) {
-  return useQuery({ queryKey: customerKeys.detail(id), queryFn: () => api.get<CustomerDto>(`/customers/${id}`) });
+  return useQuery({ queryKey: customerKeys.detail(id), queryFn: () => api.get<CustomerDto>(`/customers/${id}`), enabled: !!id });
 }
 
 export function useCustomerHistory(id: string) {

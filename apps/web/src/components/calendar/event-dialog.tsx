@@ -1,34 +1,17 @@
 'use client';
 
-import { formatCents, type CalendarEventDetailDto, type JobStatus } from '@glassdesk/shared';
+import { formatCents, type CalendarEventDetailDto } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
-import { CarFront, KeyRound, Mail, Phone, ReceiptText } from 'lucide-react';
+import { CarFront, ExternalLink, KeyRound, Mail, Phone, ReceiptText } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { JobStatusBadge } from '@/components/jobs/status-badge';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { useCalendarEvent, useCalendarStaff, useReschedule } from './use-calendar';
-
-const STATUS_LABEL: Record<JobStatus, string> = {
-  QUOTE: 'Quote',
-  SCHEDULED: 'Scheduled',
-  IN_PROGRESS: 'In progress',
-  COMPLETED: 'Completed',
-  INVOICED: 'Invoiced',
-  PAID: 'Paid',
-  CANCELLED: 'Cancelled',
-};
-const STATUS_TONE: Record<JobStatus, 'neutral' | 'primary' | 'success' | 'warning' | 'danger'> = {
-  QUOTE: 'warning',
-  SCHEDULED: 'primary',
-  IN_PROGRESS: 'primary',
-  COMPLETED: 'success',
-  INVOICED: 'success',
-  PAID: 'success',
-  CANCELLED: 'danger',
-};
 
 interface Form {
   date: string;
@@ -116,13 +99,16 @@ export function EventDialog({
           {e && (
             <div className="flex flex-col gap-5">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={STATUS_TONE[e.status]}>{STATUS_LABEL[e.status]}</Badge>
+                <JobStatusBadge status={e.status} />
                 {e.isDropOff && (
                   <Badge>
                     <KeyRound className="mr-1 size-3" /> Drop-off
                   </Badge>
                 )}
                 <Badge>{e.customerType === 'BUSINESS' ? 'Business account' : 'Retail'}</Badge>
+                <Link href={`/jobs/${e.id}`} className="ml-auto flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary">
+                  Open job <ExternalLink className="size-4" />
+                </Link>
                 {e.poNumber && <Badge>PO {e.poNumber}</Badge>}
               </div>
 
