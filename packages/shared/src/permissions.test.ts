@@ -18,4 +18,11 @@ describe('permissions', () => {
     expect(can('TECHNICIAN', 'users.manage')).toBe(false);
     expect(can('TECHNICIAN', 'settings.manage')).toBe(false);
   });
+
+  it('everyone who works on jobs can read the price list, only the owner can change it', () => {
+    for (const role of ['OWNER', 'MANAGER', 'TECHNICIAN', 'SHARED_DEVICE'] as const) expect(can(role, 'catalog.read')).toBe(true);
+    expect(can('OWNER', 'catalog.manage')).toBe(true);
+    expect(can('MANAGER', 'catalog.manage')).toBe(false);
+    expect(can('TECHNICIAN', 'catalog.manage')).toBe(false);
+  });
 });

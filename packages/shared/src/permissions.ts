@@ -12,6 +12,10 @@ export const PERMISSIONS = [
   'audit.read',
   'customers.read',
   'customers.write',
+  /** See the price list (needed to add lines to jobs). */
+  'catalog.read',
+  /** Change prices, price levels, tax rates and disclaimers. Owner only by default. */
+  'catalog.manage',
   'jobs.read',
   'jobs.write',
   'invoices.read',
@@ -23,6 +27,7 @@ export const PERMISSIONS = [
 export type Permission = (typeof PERMISSIONS)[number];
 
 const MANAGER: Permission[] = [
+  'catalog.read',
   'locations.read',
   'users.read',
   'users.manage',
@@ -39,6 +44,7 @@ const MANAGER: Permission[] = [
 ];
 
 const TECHNICIAN: Permission[] = [
+  'catalog.read',
   'locations.read',
   'settings.read',
   'customers.read',
@@ -47,7 +53,7 @@ const TECHNICIAN: Permission[] = [
   'jobs.write',
 ];
 
-const SHARED_DEVICE: Permission[] = ['locations.read', 'settings.read', 'jobs.read', 'device.unlock'];
+const SHARED_DEVICE: Permission[] = ['locations.read', 'settings.read', 'catalog.read', 'jobs.read', 'device.unlock'];
 
 export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   OWNER: new Set(PERMISSIONS.filter((p) => p !== 'device.unlock')),
