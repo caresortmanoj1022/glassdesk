@@ -55,7 +55,7 @@ Material from the client:
 - [x] Status pipeline with allowed transitions and status history (invoiced and paid are set by milestone 5)
 - [x] PO number and customer GST number; jobs show "PO missing" for customers who need one
 - [x] Shop notes
-- [ ] Photos (storage location to be decided: local disk or S3)
+- [x] Photos on jobs (stored on local disk for now; move to cloud storage when the app is hosted)
 - [x] Shop-floor view for the iPad: the Today screen shows the day's jobs as large cards with Start and Complete buttons, "My jobs" first for technicians
 - [x] Tests: transitions, totals, numbering under concurrent requests (API), job flow (Playwright)
 - [ ] Client to confirm: block invoicing without a PO number (planned for milestone 5), or block earlier?

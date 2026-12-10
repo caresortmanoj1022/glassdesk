@@ -1,11 +1,11 @@
 'use client';
 
-import { formatCents, JOB_STATUS_LABELS, type JobDto, type JobStatus } from '@glassdesk/shared';
+import { formatCents, JOB_STATUS_LABELS, PHOTO_MAX_BYTES, PHOTO_MAX_PER_JOB, type JobDto, type JobStatus } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
-import { ArrowLeft, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, User } from 'lucide-react';
+import { ArrowLeft, Camera, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, User } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { JobEditor } from '@/components/jobs/job-editor';
 import { JobStatusBadge } from '@/components/jobs/status-badge';
 import { useJob, useJobMutation } from '@/components/jobs/use-jobs';
@@ -88,6 +88,111 @@ function NotesCard({ job }: { job: JobDto }) {
           </div>
         ))}
       </CardBody>
+    </Card>
+  );
+}
+
+function PhotosCard({ job }: { job: JobDto }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [caption, setCaption] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<JobDto['photos'][number] | null>(null);
+  const upload = useJobMutation(async (files: File[]) => {
+    for (const f of files) {
+      const form = new FormData();
+      form.append('file', f);
+      if (caption.trim()) form.append('caption', caption.trim());
+      await api.upload(`/jobs/${job.id}/photos`, form);
+    }
+  });
+  const remove = useJobMutation((photoId: string) => api.delete(`/jobs/${job.id}/photos/${photoId}`));
+  const me = useMe().data;
+  const canWrite = !!me?.permissions.includes('jobs.write') && !job.deletedAt;
+  const full = job.photos.length >= PHOTO_MAX_PER_JOB;
+
+  function pick(list: FileList | null) {
+    setError(null);
+    const files = Array.from(list ?? []);
+    if (input.current) input.current.value = '';
+    if (!files.length) return;
+    const big = files.find((f) => f.size > PHOTO_MAX_BYTES);
+    if (big) return setError(`${big.name} is larger than ${PHOTO_MAX_BYTES / 1024 / 1024} MB.`);
+    if (job.photos.length + files.length > PHOTO_MAX_PER_JOB) return setError(`A job can hold up to ${PHOTO_MAX_PER_JOB} photos.`);
+    upload.mutate(files, { onSuccess: () => setCaption(''), onError: (e) => setError(errorMessage(e)) });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Photos</CardTitle>
+        <p className="text-sm text-muted">Before and after shots, damage, VIN plate.</p>
+      </CardHeader>
+      <CardBody className="flex flex-col gap-3">
+        {canWrite && !full && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <Field label="Caption (optional)" htmlFor="photo-caption" className="flex-1">
+              <input
+                id="photo-caption"
+                value={caption}
+                maxLength={200}
+                onChange={(e) => setCaption(e.target.value)}
+                className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-base sm:text-sm"
+              />
+            </Field>
+            <input
+              ref={input}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+              multiple
+              hidden
+              data-testid="photo-input"
+              onChange={(e) => pick(e.target.files)}
+            />
+            <Button type="button" onClick={() => input.current?.click()} disabled={upload.isPending}>
+              <Camera /> {upload.isPending ? 'Uploading…' : 'Add photos'}
+            </Button>
+          </div>
+        )}
+        {error && <Alert>{error}</Alert>}
+        {job.photos.length === 0 && <p className="text-sm text-muted">No photos yet.</p>}
+        {job.photos.length > 0 && (
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {job.photos.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setOpen(p)}
+                className="relative aspect-square overflow-hidden rounded-lg border border-border bg-bg"
+                data-testid="job-photo"
+              >
+                <img src={p.url} alt={p.caption ?? p.fileName} loading="lazy" className="size-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </CardBody>
+      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent title={open?.caption ?? 'Photo'}>
+          {open && (
+            <div className="flex flex-col gap-3">
+              <img src={open.url} alt={open.caption ?? open.fileName} className="max-h-[70vh] w-full rounded-lg object-contain" />
+              <p className="text-xs text-muted">
+                {open.uploadedBy?.name ?? 'Someone'} · {DateTime.fromISO(open.createdAt).toFormat('d LLL yyyy, h:mm a')}
+              </p>
+              {canWrite && (
+                <Button
+                  variant="secondary"
+                  className="self-end"
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(open.id, { onSuccess: () => setOpen(null) })}
+                >
+                  <Trash2 /> Delete photo
+                </Button>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
@@ -208,6 +313,7 @@ export default function JobPage() {
               </dl>
             </CardBody>
           </Card>
+          <PhotosCard job={j} />
           <NotesCard job={j} />
         </div>
 

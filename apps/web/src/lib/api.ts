@@ -19,9 +19,9 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     headers: {
       Accept: 'application/json',
       [CLIENT_HEADER]: 'web',
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
     const next = encodeURIComponent(window.location.pathname);
@@ -44,6 +44,8 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
   delete: <T>(path: string) => request<T>('DELETE', path),
+  /** Multipart upload; the browser sets the boundary header itself. */
+  upload: <T>(path: string, form: FormData) => request<T>('POST', path, form),
 };
 
 export function errorMessage(e: unknown): string {
