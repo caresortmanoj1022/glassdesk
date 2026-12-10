@@ -10,3 +10,5 @@ if (!url || !/test/i.test(new URL(url).pathname)) {
 process.env.DATABASE_URL = url;
 process.env.NODE_ENV = 'test';
 process.env.LOGIN_RATE_LIMIT = '1000';
+// Photos uploaded by tests go to a throwaway folder, never the real storage folder.
+process.env.STORAGE_LOCAL_DIR = resolve(__dirname, '../.test-storage');

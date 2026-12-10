@@ -19,6 +19,10 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   /** Login attempts per minute per IP. */
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  /** Where uploaded files (job photos) are kept. Only "local" exists today; cloud storage comes later. */
+  STORAGE_DRIVER: z.enum(['local']).default('local'),
+  /** Folder for the local driver. Relative paths are resolved from the repo root. */
+  STORAGE_LOCAL_DIR: z.string().default('storage'),
 });
 
 export type Env = z.infer<typeof envSchema>;

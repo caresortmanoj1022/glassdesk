@@ -5,6 +5,8 @@ import {
   JOB_PAGE_SIZE,
   JOB_STATUS_LABELS,
   JOB_TRANSITIONS,
+  PHOTO_MAX_PER_JOB,
+  type JobPhotoDto,
   PIN_ROLES,
   calculateLine,
   priceForTier,
@@ -25,7 +27,9 @@ import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Tx } from '../prisma/types';
+import { randomUUID } from 'node:crypto';
 import { SequencesService } from '../sequences/sequences.service';
+import { StorageService } from '../storage/storage.service';
 
 const summaryInclude = {
   location: { select: { code: true } },
@@ -41,6 +45,7 @@ const detailInclude = {
   priceTier: { select: { name: true } },
   lines: { orderBy: { sortOrder: 'asc' } },
   notes: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
+  photos: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
   statusChanges: { orderBy: { changedAt: 'asc' } },
 } satisfies Prisma.JobInclude;
 
@@ -89,6 +94,42 @@ function auditView(j: Prisma.JobGetPayload<{ include: { lines: true } }>) {
   };
 }
 
+type PhotoRow = Prisma.JobPhotoGetPayload<object>;
+
+function toPhotoDto(p: PhotoRow, uploadedBy: { id: string; name: string } | null): JobPhotoDto {
+  return {
+    id: p.id,
+    fileName: p.fileName,
+    mimeType: p.mimeType,
+    sizeBytes: p.sizeBytes,
+    caption: p.caption,
+    uploadedBy,
+    createdAt: p.createdAt.toISOString(),
+    url: `/api/jobs/${p.jobId}/photos/${p.id}`,
+  };
+}
+
+/** What the file really is, from its first bytes; the browser's claimed type is not trusted. */
+export function sniffImage(data: Buffer): { mime: string; ext: string } | null {
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  if (data.length >= 12 && data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP') {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  if (data.length >= 12 && data.toString('ascii', 4, 8) === 'ftyp' && /^(heic|heix|hevc|mif1|msf1|heif)$/.test(data.toString('ascii', 8, 12))) {
+    return { mime: 'image/heic', ext: 'heic' };
+  }
+  return null;
+}
+
+export interface UploadedPhoto {
+  buffer: Buffer;
+  originalname: string;
+  size: number;
+}
+
 interface PricingContext {
   priceTierId: string | null;
   taxRateBps: number;
@@ -106,6 +147,7 @@ export class JobsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
+    private readonly storage: StorageService,
   ) {}
 
   async list(q: JobListQuery): Promise<Paginated<JobSummaryDto>> {
@@ -343,6 +385,64 @@ export class JobsService {
     });
   }
 
+  // ───────────── Photos
+
+  /**
+   * Saves the file first, then the database row (in one transaction with the audit entry).
+   * If the database step fails the file is removed again, so no orphan stays behind.
+   */
+  async addPhoto(jobId: string, file: UploadedPhoto | undefined, caption: string | null | undefined): Promise<JobPhotoDto> {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a photo to upload');
+    const kind = sniffImage(file.buffer);
+    if (!kind) throw new BadRequestException('Only JPEG, PNG, WebP or HEIC photos can be uploaded');
+    const auth = requireAuth();
+    const job = await this.prisma.db.job.findFirst({ where: { id: jobId, deletedAt: null }, select: { id: true, locationId: true } });
+    if (!job) throw new NotFoundException('Job not found');
+
+    const key = `jobs/${jobId}/${randomUUID()}.${kind.ext}`;
+    await this.storage.put(key, file.buffer, kind.mime);
+    try {
+      return await this.prisma.db.$transaction(async (tx) => {
+        const count = await tx.jobPhoto.count({ where: { jobId, deletedAt: null } });
+        if (count >= PHOTO_MAX_PER_JOB) throw new ConflictException(`A job can have up to ${PHOTO_MAX_PER_JOB} photos`);
+        const uploadedById = auth.actingUserId ?? auth.userId;
+        const fileName = (file.originalname || `photo.${kind.ext}`).replace(/[\\/\r\n"]/g, '_').slice(0, 200);
+        const photo = await tx.jobPhoto.create({
+          data: { jobId, storageKey: key, fileName, mimeType: kind.mime, sizeBytes: file.size, caption: caption ?? null, uploadedById },
+        });
+        await this.audit.record(tx, { entityType: 'JobPhoto', entityId: photo.id, action: 'create', after: photo, locationId: job.locationId });
+        const who = await tx.user.findFirst({ where: { id: uploadedById }, select: { id: true, name: true } });
+        return toPhotoDto(photo, who);
+      });
+    } catch (e) {
+      await this.storage.remove(key).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  async getPhoto(jobId: string, photoId: string): Promise<{ data: Buffer; mimeType: string; fileName: string }> {
+    // The scoped client hides photos of jobs at other locations.
+    const photo = await this.prisma.db.jobPhoto.findFirst({ where: { id: photoId, jobId, deletedAt: null } });
+    if (!photo) throw new NotFoundException('Photo not found');
+    const data = await this.storage.get(photo.storageKey);
+    if (!data) throw new NotFoundException('The photo file is missing');
+    return { data, mimeType: photo.mimeType, fileName: photo.fileName };
+  }
+
+  /** Soft delete: the row and the file stay, so the photo can be recovered from the audit trail. */
+  async removePhoto(jobId: string, photoId: string): Promise<void> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const photo = await tx.jobPhoto.findFirst({
+        where: { id: photoId, jobId, deletedAt: null },
+        include: { job: { select: { locationId: true } } },
+      });
+      if (!photo) throw new NotFoundException('Photo not found');
+      const { job, ...before } = photo;
+      const row = await tx.jobPhoto.update({ where: { id: photoId }, data: { deletedAt: new Date() } });
+      await this.audit.record(tx, { entityType: 'JobPhoto', entityId: photoId, action: 'delete', before, after: row, locationId: job.locationId });
+    });
+  }
+
   // ───────────── helpers
 
   private async loadCustomer(tx: Tx, id: string) {
@@ -420,7 +520,12 @@ export class JobsService {
   private async toDetail(j: DetailRow): Promise<JobDto> {
     const auth = requireAuth();
     const userIds = [
-      ...new Set([j.createdById, ...j.notes.map((n) => n.authorId), ...j.statusChanges.map((s) => s.changedById)]),
+      ...new Set([
+        j.createdById,
+        ...j.notes.map((n) => n.authorId),
+        ...j.photos.map((p) => p.uploadedById),
+        ...j.statusChanges.map((s) => s.changedById),
+      ]),
     ];
     // Names only; the scoped client hides staff from other locations, who show as "someone".
     const users = await this.prisma.db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
@@ -464,6 +569,7 @@ export class JobsService {
         lineTotalCents: l.lineTotalCents,
       })),
       notes: j.notes.map((n) => ({ id: n.id, body: n.body, author: who(n.authorId), createdAt: n.createdAt.toISOString() })),
+      photos: j.photos.map((p) => toPhotoDto(p, who(p.uploadedById))),
       statusChanges: j.statusChanges.map((s) => ({
         id: s.id,
         fromStatus: s.fromStatus,

@@ -1,6 +1,25 @@
-import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Module,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import {
+  PHOTO_MAX_BYTES,
   jobCreateSchema,
+  jobPhotoCaptionSchema,
   jobListQuerySchema,
   jobNoteCreateSchema,
   jobStatusChangeSchema,
@@ -10,6 +29,7 @@ import {
   type JobListQuery,
   type JobNoteCreateInput,
   type JobNoteDto,
+  type JobPhotoDto,
   type JobStatusChangeInput,
   type JobSummaryDto,
   type JobUpdateInput,
@@ -20,7 +40,7 @@ import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { requireAuth } from '../context/request-context';
-import { JobsService } from './jobs.service';
+import { JobsService, type UploadedPhoto } from './jobs.service';
 
 @Controller('jobs')
 export class JobsController {
@@ -79,6 +99,43 @@ export class JobsController {
   @Post(':id/notes')
   addNote(@Param('id', UuidPipe) id: string, @Body(new ZodValidationPipe(jobNoteCreateSchema)) body: JobNoteCreateInput): Promise<JobNoteDto> {
     return this.jobs.addNote(id, body.body);
+  }
+
+  @RequirePermission('jobs.write')
+  @Post(':id/photos')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PHOTO_MAX_BYTES, files: 1 } }))
+  addPhoto(
+    @Param('id', UuidPipe) id: string,
+    @UploadedFile() file: UploadedPhoto | undefined,
+    @Body(new ZodValidationPipe(jobPhotoCaptionSchema)) body: { caption?: string | null },
+  ): Promise<JobPhotoDto> {
+    return this.jobs.addPhoto(id, file, body.caption);
+  }
+
+  @RequirePermission('jobs.read')
+  @Get(':id/photos/:photoId')
+  async photo(
+    @Param('id', UuidPipe) id: string,
+    @Param('photoId', UuidPipe) photoId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const p = await this.jobs.getPhoto(id, photoId);
+    res.set({
+      'Content-Type': p.mimeType,
+      'Content-Length': String(p.data.length),
+      'Content-Disposition': `inline; filename="${p.fileName}"`,
+      // Behind the login; the browser may keep it for an hour, shared caches never.
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return new StreamableFile(p.data);
+  }
+
+  @RequirePermission('jobs.write')
+  @Delete(':id/photos/:photoId')
+  @HttpCode(204)
+  removePhoto(@Param('id', UuidPipe) id: string, @Param('photoId', UuidPipe) photoId: string): Promise<void> {
+    return this.jobs.removePhoto(id, photoId);
   }
 
   @RequirePermission('jobs.write')

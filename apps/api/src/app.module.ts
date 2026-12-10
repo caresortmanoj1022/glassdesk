@@ -15,6 +15,7 @@ import { LocationsModule } from './locations/locations.module';
 import { PrismaModule } from './prisma/prisma.service';
 import { QueueModule } from './queue/queue.service';
 import { SequencesModule } from './sequences/sequences.module';
+import { StorageModule } from './storage/storage.service';
 import { SettingsModule } from './settings/settings.controller';
 import { UsersModule } from './users/users.module';
 
@@ -24,6 +25,7 @@ import { UsersModule } from './users/users.module';
     PrismaModule,
     QueueModule,
     SequencesModule,
+    StorageModule,
     AuditModule,
     AuthModule,
     LocationsModule,

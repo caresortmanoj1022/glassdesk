@@ -12,3 +12,7 @@ apps/web/next-env.d.ts
 
 .vercel
 .env*.local
+
+# Uploaded files (job photos) from the local storage driver
+/storage/
+apps/api/.test-storage/

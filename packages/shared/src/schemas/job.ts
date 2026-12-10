@@ -199,6 +199,28 @@ export interface JobStatusChangeDto {
   changedAt: string;
 }
 
+// ───────────── Photos
+
+/** Photos from the shop iPad or a phone. Larger files are refused. */
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+export const PHOTO_MAX_PER_JOB = 50;
+export const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'] as const;
+export type PhotoMimeType = (typeof PHOTO_MIME_TYPES)[number];
+
+export const jobPhotoCaptionSchema = z.object({ caption: optionalText(200) });
+
+export interface JobPhotoDto {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  caption: string | null;
+  uploadedBy: { id: string; name: string } | null;
+  createdAt: string;
+  /** Same-origin path the browser can load with its session cookie. */
+  url: string;
+}
+
 export interface JobDto extends JobSummaryDto {
   vehicleId: string | null;
   vehicleVin: string | null;
@@ -221,6 +243,7 @@ export interface JobDto extends JobSummaryDto {
   taxCents: number;
   lines: JobLineDto[];
   notes: JobNoteDto[];
+  photos: JobPhotoDto[];
   statusChanges: JobStatusChangeDto[];
   /** Status changes this user may make now. */
   allowedTransitions: JobStatus[];

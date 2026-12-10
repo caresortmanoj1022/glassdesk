@@ -193,3 +193,59 @@ describe('editing and status', () => {
     expect((await c.get('/jobs?status=QUOTE')).body.items).toHaveLength(1);
   });
 });
+
+describe('photos', () => {
+  // Smallest valid PNG (1x1 pixel).
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  it('uploads, lists, serves and deletes a photo', async () => {
+    const c = await loginAs(app, EMAILS.techA);
+    const up = await c.agent.post(`/jobs/${fx.jobA}/photos`).set('x-glassdesk-client', 'test').field('caption', 'Crack before repair').attach('file', PNG, 'before.png');
+    expect(up.status).toBe(201);
+    expect(up.body).toMatchObject({ mimeType: 'image/png', caption: 'Crack before repair', fileName: 'before.png', uploadedBy: { id: fx.techA } });
+
+    const job = (await c.get(`/jobs/${fx.jobA}`)).body;
+    expect(job.photos).toHaveLength(1);
+    const file = await c.get(up.body.url.replace('/api', '')).buffer(true);
+    expect(file.status).toBe(200);
+    expect(file.headers['content-type']).toBe('image/png');
+    expect(file.headers['cache-control']).toBe('private, max-age=3600');
+    expect(Buffer.compare(file.body as Buffer, PNG)).toBe(0);
+
+    const log = await prisma.system.auditLog.findFirst({ where: { entityType: 'JobPhoto', action: 'create' } });
+    expect(log).toMatchObject({ userId: fx.techA, locationId: fx.locA });
+
+    expect((await c.delete(`/jobs/${fx.jobA}/photos/${up.body.id}`)).status).toBe(204);
+    expect((await c.get(`/jobs/${fx.jobA}`)).body.photos).toHaveLength(0);
+    expect((await c.get(up.body.url.replace('/api', ''))).status).toBe(404);
+  });
+
+  it('refuses files that are not really images, whatever their name says', async () => {
+    const c = await loginAs(app, EMAILS.techA);
+    const fake = await c.agent
+      .post(`/jobs/${fx.jobA}/photos`)
+      .set('x-glassdesk-client', 'test')
+      .attach('file', Buffer.from('<script>alert(1)</script>'), { filename: 'photo.jpg', contentType: 'image/jpeg' });
+    expect(fake.status).toBe(400);
+    const none = await c.agent.post(`/jobs/${fx.jobA}/photos`).set('x-glassdesk-client', 'test').field('caption', 'x');
+    expect(none.status).toBe(400);
+  });
+
+  it("keeps photos inside the job's location", async () => {
+    const owner = await loginAs(app, EMAILS.owner);
+    const up = await owner.agent.post(`/jobs/${fx.jobB}/photos`).set('x-glassdesk-client', 'test').attach('file', PNG, 'b.png');
+    expect(up.status).toBe(201);
+    const a = await loginAs(app, EMAILS.managerA);
+    expect((await a.get(`/jobs/${fx.jobB}/photos/${up.body.id}`)).status).toBe(404);
+    expect((await a.agent.post(`/jobs/${fx.jobB}/photos`).set('x-glassdesk-client', 'test').attach('file', PNG, 'x.png')).status).toBe(404);
+    expect((await a.delete(`/jobs/${fx.jobB}/photos/${up.body.id}`)).status).toBe(404);
+  });
+
+  it('the shared device can view photos but not upload them', async () => {
+    const d = await loginAs(app, EMAILS.deviceA);
+    expect((await d.agent.post(`/jobs/${fx.jobA}/photos`).set('x-glassdesk-client', 'test').attach('file', PNG, 'x.png')).status).toBe(403);
+  });
+});
