@@ -1,6 +1,6 @@
 # Pending tasks
 
-Last updated: 9 December 2026. Finished work is in [done-tasks.md](done-tasks.md). Today's work is in [working-tasks.md](working-tasks.md).
+Last updated: 10 December 2026. Finished work is in [done-tasks.md](done-tasks.md). Today's work is in [working-tasks.md](working-tasks.md).
 
 ## Do now: follow-ups from milestone 1
 - [ ] Run `pnpm dev` end to end. Only the built app (`nest build` and `next start`) was tested.
@@ -56,7 +56,7 @@ Material from the client:
 - [x] PO number and customer GST number; jobs show "PO missing" for customers who need one
 - [x] Shop notes
 - [ ] Photos (storage location to be decided: local disk or S3)
-- [ ] Shop-floor job view for the iPad (the job page works on the iPad; a simpler technician view is not built)
+- [x] Shop-floor view for the iPad: the Today screen shows the day's jobs as large cards with Start and Complete buttons, "My jobs" first for technicians
 - [x] Tests: transitions, totals, numbering under concurrent requests (API), job flow (Playwright)
 - [ ] Client to confirm: block invoicing without a PO number (planned for milestone 5), or block earlier?
 - [ ] Client to confirm: may technicians cancel jobs and reopen completed ones (today anyone with job access can)

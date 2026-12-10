@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ClipboardList,
   LayoutDashboard,
+  ListChecks,
   ReceiptText,
   Settings,
   Tags,
@@ -24,6 +25,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/today', label: 'Today', icon: ListChecks, permission: 'jobs.read' },
   { href: '/jobs', label: 'Jobs', icon: ClipboardList, permission: 'jobs.read' },
   { href: '/calendar', label: 'Calendar', icon: CalendarDays, permission: 'jobs.read' },
   { href: '/customers', label: 'Customers', icon: Users, permission: 'customers.read' },
