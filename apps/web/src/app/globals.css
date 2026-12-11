@@ -114,3 +114,13 @@ label {
 .gd-calendar .fc .fc-list-day-cushion {
   background: var(--color-surface-2);
 }
+
+/* Printing (invoices): real page margins and plain white paper. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body {
+    background: white;
+  }
+}
