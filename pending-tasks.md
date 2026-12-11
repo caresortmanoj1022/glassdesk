@@ -70,8 +70,10 @@ Material from the client:
 - [ ] Decide whether technicians may reschedule (today anyone with `jobs.write` can, technicians included)
 
 ## Milestone 5: Invoices and payments (weeks 7–8)
-- [ ] Create an invoice from a job as a snapshot, with gap-free invoice numbers and void instead of delete
-- [ ] PDF invoice (GST number, PO number, disclaimer)
+- [x] Create an invoice from a completed job as a snapshot, with gap-free invoice numbers and void (with a reason) instead of delete
+- [x] Invoices list (unpaid, overdue, paid, void) and a printable invoice with GST number, PO number, vehicle and disclaimers; "Print or save PDF" uses the browser
+- [x] Invoicing is blocked when the customer needs a PO number and the job has none
+- [ ] PDF file made by the server, for emailing invoices to customers
 - [ ] Manual payments; one payment applied across many invoices; unapplied credit
 - [ ] Monthly customer statements
 - [ ] Decide on cross-location payments (proposed default: owner only)

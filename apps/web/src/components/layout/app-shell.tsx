@@ -176,7 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 bg-surface/95 shadow-[0_1px_0_var(--color-border)] backdrop-blur">
+      <header className="sticky top-0 z-30 bg-surface/95 print:hidden shadow-[0_1px_0_var(--color-border)] backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
           <Brand />
           <LocationSwitcher me={data} />
@@ -196,9 +196,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <NavTabs items={items} />
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-8 lg:px-8">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-8 lg:px-8 print:max-w-none print:p-0">{children}</main>
 
-      <BottomBar items={items} moreOpen={drawer} onMore={() => setDrawer((v) => !v)} />
+      <div className="print:hidden">
+        <BottomBar items={items} moreOpen={drawer} onMore={() => setDrawer((v) => !v)} />
+      </div>
       {drawer && <MoreSheet items={items} onClose={() => setDrawer(false)} />}
     </div>
   );

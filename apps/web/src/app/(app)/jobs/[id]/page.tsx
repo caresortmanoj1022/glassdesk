@@ -1,13 +1,14 @@
 'use client';
 
-import { formatCents, JOB_STATUS_LABELS, PHOTO_MAX_BYTES, PHOTO_MAX_PER_JOB, type JobDto, type JobStatus } from '@glassdesk/shared';
+import { formatCents, JOB_STATUS_LABELS, PHOTO_MAX_BYTES, PHOTO_MAX_PER_JOB, type InvoiceDto, type JobDto, type JobStatus } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
-import { ArrowLeft, Camera, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, User } from 'lucide-react';
+import { ArrowLeft, Camera, ReceiptText, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, User } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { JobEditor } from '@/components/jobs/job-editor';
 import { JobStatusBadge } from '@/components/jobs/status-badge';
+import { useInvoiceMutation } from '@/components/invoices/use-invoices';
 import { useJob, useJobMutation } from '@/components/jobs/use-jobs';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, CardBody, CardHeader, CardTitle } from '@/components/ui/card';
@@ -208,13 +209,14 @@ export default function JobPage() {
   const status = useJobMutation((body: { to: JobStatus; reason?: string }) => api.post<JobDto>(`/jobs/${id}/status`, body));
   const remove = useJobMutation(() => api.delete(`/jobs/${id}`));
   const restore = useJobMutation(() => api.post(`/jobs/${id}/restore`));
+  const invoice = useInvoiceMutation(() => api.post<InvoiceDto>(`/jobs/${id}/invoice`, {}));
 
   if (job.isPending) return <p className="text-muted">Loading…</p>;
   if (job.isError) return <Alert>{errorMessage(job.error)}</Alert>;
   const j = job.data;
   const zone = me?.locations.find((l) => l.id === j.locationId)?.timezone ?? 'America/Edmonton';
   const when = (iso: string | null, fmt = 'ccc d LLL yyyy, h:mm a') => (iso ? DateTime.fromISO(iso, { zone }).toFormat(fmt) : null);
-  const err = status.error ?? remove.error ?? restore.error;
+  const err = status.error ?? remove.error ?? restore.error ?? invoice.error;
 
   if (editing) {
     return (
@@ -244,6 +246,24 @@ export default function JobPage() {
               {actionLabel(j.status, t)}
             </Button>
           ))}
+        {j.canInvoice && (
+          <Button
+            disabled={invoice.isPending}
+            onClick={() =>
+              confirm(`Create the invoice for job #${j.number}, ${formatCents(j.totalCents)}? The job can't be edited after this; to change it, void the invoice.`) &&
+              invoice.mutate(undefined, { onSuccess: (inv) => router.push(`/invoices/${inv.id}`) })
+            }
+          >
+            <ReceiptText /> Create invoice
+          </Button>
+        )}
+        {j.invoice && me?.permissions.includes('invoices.read') && (
+          <Button variant="secondary" asChild>
+            <Link href={`/invoices/${j.invoice.id}`}>
+              <ReceiptText /> Invoice #{j.invoice.number}
+            </Link>
+          </Button>
+        )}
         {j.canEdit && (
           <Button variant="secondary" onClick={() => setEditing(true)}>
             <Pencil /> Edit
