@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ITEM_KINDS, JOB_STATUSES, type CustomerType, type ItemKind, type JobStatus } from '../enums';
 import { quantityToMilli } from '../money';
 import { optionalText, queryBool, uuid } from './common';
+import type { JobInvoiceRefDto } from './invoice';
 
 export const JOB_PAGE_SIZE = 50;
 export const JOB_MAX_LINES = 100;
@@ -245,6 +246,10 @@ export interface JobDto extends JobSummaryDto {
   notes: JobNoteDto[];
   photos: JobPhotoDto[];
   statusChanges: JobStatusChangeDto[];
+  /** The job's current invoice, if it has one that is not void. */
+  invoice: JobInvoiceRefDto | null;
+  /** Completed with lines and (if the customer needs one) a PO number, so it can be invoiced now. */
+  canInvoice: boolean;
   /** Status changes this user may make now. */
   allowedTransitions: JobStatus[];
   canEdit: boolean;

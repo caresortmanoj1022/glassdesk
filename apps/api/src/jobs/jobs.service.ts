@@ -47,6 +47,7 @@ const detailInclude = {
   notes: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
   photos: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
   statusChanges: { orderBy: { changedAt: 'asc' } },
+  invoices: { where: { status: { not: 'VOID' } }, select: { id: true, number: true, status: true } },
 } satisfies Prisma.JobInclude;
 
 type SummaryRow = Prisma.JobGetPayload<{ include: typeof summaryInclude }>;
@@ -583,6 +584,14 @@ export class JobsService {
       canDelete: canWrite && !j.deletedAt && DELETABLE_JOB_STATUSES.includes(j.status),
       createdBy: who(j.createdById),
       updatedAt: j.updatedAt.toISOString(),
+      invoice: j.invoices[0] ?? null,
+      canInvoice:
+        auth.permissions.has('invoices.write') &&
+        !j.deletedAt &&
+        j.status === 'COMPLETED' &&
+        j.lines.length > 0 &&
+        !(j.customer.poRequired && !j.poNumber) &&
+        !j.invoices[0],
     };
   }
 }
