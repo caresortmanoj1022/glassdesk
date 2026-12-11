@@ -44,3 +44,23 @@ test('technician filter narrows the calendar', async ({ page }) => {
   await page.getByRole('button', { name: 'Everyone' }).click();
   await expect(page.getByTestId('calendar-event').first()).toBeVisible();
 });
+
+test('tapping an empty slot starts a new job at that time', async ({ page }) => {
+  await login(page, 'manager.nisku@example.com');
+  await page.goto('/calendar');
+  await page.getByRole('tab', { name: 'Day' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  // 6 pm is after the seeded appointments, so the slot is empty.
+  const slot = page.locator('td.fc-timegrid-slot-lane[data-time="18:00:00"]');
+  await slot.scrollIntoViewIfNeeded();
+  const box = (await slot.boundingBox())!;
+  // Times snap to 15 minutes, so aim at the top of the half-hour slot.
+  await page.mouse.move(box.x + box.width / 2, box.y + 3);
+  await page.mouse.down();
+  await page.mouse.up();
+
+  await expect(page).toHaveURL(/\/jobs\/new\?.*start=18%3A00.*end=19%3A00/);
+  await expect(page.getByLabel('Start')).toHaveValue('18:00');
+  await expect(page.getByLabel('End')).toHaveValue('19:00');
+  await expect(page.getByLabel('Date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+});

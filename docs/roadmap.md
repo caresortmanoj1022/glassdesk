@@ -8,7 +8,7 @@ Phases follow the brief's ten modules. Milestone numbers and weeks are from the 
 | 2 | Customers and vehicles | 2 Customers & price list | 3 | Built, awaiting client demo |
 | 3 | Service and parts catalogue | 2 Customers & price list | 3 | Built |
 | 4 | Quotes and jobs | 3 Quotes & jobs | 4–5 | Built (photos on local disk) |
-| 5 | Calendar | 4 Calendar | 6 | Not started |
+| 5 | Calendar | 4 Calendar | 6 | Built (real-iPad drag test pending) |
 | 6 | Invoices and payments | 5 Invoices & payments | 7–8 | Not started |
 | 7 | Inventory | 6 Stock | 9–10 | Not started |
 | 8 | Purchasing | 7 Ordering | 11 | Not started |

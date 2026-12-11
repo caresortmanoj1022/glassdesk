@@ -61,12 +61,12 @@ Material from the client:
 - [ ] Client to confirm: block invoicing without a PO number (planned for milestone 5), or block earlier?
 - [ ] Client to confirm: may technicians cancel jobs and reopen completed ones (today anyone with job access can)
 
-## Milestone 4: Calendar (week 6), mostly done early
+## Milestone 4: Calendar (week 6), built early
 - [x] Day, week and month views per location, in the location's timezone
 - [x] Drag to reschedule (audited), drop-off flag, assigned technician
 - [x] Run the calendar Playwright tests (`e2e/calendar.spec.ts`): passing on desktop and iPad
 - [ ] Try drag and drop on a real iPad (long-press, then drag).
-- [ ] Create a new appointment by tapping an empty slot (needs job creation from milestone 3)
+- [x] Book a new job by tapping an empty slot (Day and Week views; Month opens the day)
 - [ ] Decide whether technicians may reschedule (today anyone with `jobs.write` can, technicians included)
 
 ## Milestone 5: Invoices and payments (weeks 7–8)

@@ -86,20 +86,29 @@ function fromJob(job: JobDto, zone: string): FormState {
   };
 }
 
-function emptyForm(customerId: string, locationId: string): FormState {
+export interface JobDraft {
+  customerId?: string;
+  /** Location wall-clock date and times, e.g. 2026-12-14, 09:00, 10:00. */
+  date?: string;
+  start?: string;
+  end?: string;
+  assignedUserId?: string;
+}
+
+function emptyForm(draft: JobDraft, locationId: string): FormState {
   return {
-    customerId,
+    customerId: draft.customerId ?? '',
     vehicleId: '',
     locationId,
     priceTierId: '',
     poNumber: '',
     customerGstNumber: '',
     customerNotes: '',
-    date: '',
-    start: '',
-    end: '',
+    date: draft.date ?? '',
+    start: draft.start ?? '',
+    end: draft.end ?? '',
     isDropOff: false,
-    assignedUserId: '',
+    assignedUserId: draft.assignedUserId ?? '',
     lines: [],
   };
 }
@@ -223,12 +232,12 @@ function ItemPicker({ priceTierId, onPick }: { priceTierId: string | null; onPic
 
 export function JobEditor({
   job,
-  initialCustomerId,
+  draft = {},
   onSaved,
   onCancel,
 }: {
   job?: JobDto;
-  initialCustomerId?: string;
+  draft?: JobDraft;
   onSaved: (job: JobDto) => void;
   onCancel?: () => void;
 }) {
@@ -241,7 +250,7 @@ export function JobEditor({
   const zoneFor = (id: string) => me.locations.find((l) => l.id === id)?.timezone ?? 'America/Edmonton';
 
   const [f, setF] = useState<FormState>(() =>
-    job ? fromJob(job, zoneFor(job.locationId)) : emptyForm(initialCustomerId ?? '', firstLocation),
+    job ? fromJob(job, zoneFor(job.locationId)) : emptyForm(draft, firstLocation),
   );
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -1,6 +1,6 @@
 'use client';
 
-import type { EventClickArg, EventContentArg, EventDropArg, EventInput } from '@fullcalendar/core';
+import type { DateSelectArg, EventClickArg, EventContentArg, EventDropArg, EventInput } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import listPlugin from '@fullcalendar/list';
@@ -8,7 +8,9 @@ import luxonPlugin from '@fullcalendar/luxon3';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { APP_CONFIG, type CalendarEventDto, type MeResponse } from '@glassdesk/shared';
+import { DateTime } from 'luxon';
 import { CarFront, ChevronLeft, ChevronRight, KeyRound } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/api';
@@ -44,6 +46,8 @@ interface Toast {
 
 export function CalendarView({ me }: { me: MeResponse }) {
   const calendarRef = useRef<FullCalendar>(null);
+  const router = useRouter();
+  const canBook = me.permissions.includes('jobs.write');
   const [view, setView] = useState<ViewName>(initialView);
   const [title, setTitle] = useState('');
   const [range, setRange] = useState<Range | null>(null);
@@ -120,6 +124,27 @@ export function CalendarView({ me }: { me: MeResponse }) {
   };
 
   const api = () => calendarRef.current?.getApi();
+  /**
+   * Tap (or drag across) empty time to book a job there. A single tap gives a
+   * one-hour slot. In the month grid a tap opens that day instead, because a
+   * day has no time to book yet.
+   */
+  const book = (arg: DateSelectArg) => {
+    api()?.unselect();
+    if (arg.allDay) {
+      setView('timeGridDay');
+      api()?.changeView('timeGridDay', arg.startStr);
+      return;
+    }
+    // The calendar runs in the location's time zone, so keep the wall-clock time it shows.
+    const start = DateTime.fromISO(arg.startStr, { setZone: true });
+    let end = DateTime.fromISO(arg.endStr, { setZone: true });
+    if (end.diff(start, 'minutes').minutes <= 30) end = start.plus({ hours: 1 });
+    const q = new URLSearchParams({ date: start.toISODate()!, start: start.toFormat('HH:mm'), end: end.toFormat('HH:mm') });
+    if (filter !== 'all' && filter !== 'unassigned') q.set('tech', filter);
+    router.push(`/jobs/new?${q.toString()}`);
+  };
+
   const changeView = (v: ViewName) => {
     setView(v);
     api()?.changeView(v);
@@ -269,6 +294,8 @@ export function CalendarView({ me }: { me: MeResponse }) {
           events={fcEvents}
           eventContent={renderEvent}
           eventClick={(arg: EventClickArg) => setSelected(arg.event.id)}
+          selectable={canBook}
+          select={book}
           eventDrop={move}
           eventResize={move}
           datesSet={(arg) => {
