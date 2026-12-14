@@ -1,19 +1,22 @@
 'use client';
 
-import { formatCents, type InvoiceDto } from '@glassdesk/shared';
+import { formatCents, PAYMENT_METHOD_LABELS, type InvoiceDto } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
-import { ArrowLeft, Ban, ClipboardList, Printer } from 'lucide-react';
+import { ArrowLeft, Ban, ClipboardList, Printer, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { InvoiceStatusBadge } from '@/components/invoices/status-badge';
 import { useInvoice, useInvoiceMutation } from '@/components/invoices/use-invoices';
 import { ClientLogo } from '@/components/layout/app-shell';
+import { ReceivePaymentDialog } from '@/components/payments/receive-payment-dialog';
+import { VoidPaymentDialog } from '@/components/payments/void-payment-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
+import { useCan } from '@/lib/queries';
 
 const day = (iso: string) => DateTime.fromISO(iso).toFormat('d LLL yyyy');
 const qty = (q: string) => q.replace(/\.?0+$/, '') || '0';
@@ -188,6 +191,9 @@ export default function InvoicePage() {
   const { id } = useParams<{ id: string }>();
   const invoice = useInvoice(id);
   const [voiding, setVoiding] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const canTakePayments = useCan('payments.write');
+  const [voidPayment, setVoidPayment] = useState<InvoiceDto['payments'][number] | null>(null);
 
   if (invoice.isPending) return <p className="text-muted">Loading…</p>;
   if (invoice.isError) return <Alert>{errorMessage(invoice.error)}</Alert>;
@@ -203,7 +209,12 @@ export default function InvoicePage() {
           <h1 className="mr-2 text-2xl font-semibold">Invoice #{inv.number}</h1>
           <InvoiceStatusBadge status={inv.status} overdue={inv.overdue} />
           <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-            <Button onClick={() => window.print()}>
+            {inv.canPay && (
+              <Button onClick={() => setPaying(true)}>
+                <Wallet /> Record payment
+              </Button>
+            )}
+            <Button variant={inv.canPay ? 'secondary' : 'primary'} onClick={() => window.print()}>
               <Printer /> Print or save PDF
             </Button>
             <Button variant="secondary" asChild>
@@ -229,7 +240,44 @@ export default function InvoicePage() {
       <p className="mt-3 text-xs text-muted print:hidden">
         Issued by {inv.createdBy?.name ?? 'someone'} on {DateTime.fromISO(inv.createdAt).toFormat('d LLL yyyy, h:mm a')}. Invoices cannot be edited; void and re-issue to correct one.
       </p>
+      {inv.payments.length > 0 && (
+        <section className="mt-6 print:hidden" aria-labelledby="payments-title">
+          <h2 id="payments-title" className="mb-2 text-base font-semibold">
+            Payments
+          </h2>
+          <ul className="divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface text-sm">
+            {inv.payments.map((p) => (
+              <li key={p.paymentId} className="flex flex-wrap items-center gap-3 px-4 py-3" data-testid="invoice-payment">
+                <span className="min-w-0 flex-1">
+                  <span className={p.voided ? 'text-muted line-through' : 'font-medium'}>
+                    {formatCents(p.amountCents)} by {PAYMENT_METHOD_LABELS[p.method].toLowerCase()}
+                  </span>
+                  <span className="block text-muted">
+                    {[
+                      DateTime.fromISO(p.receivedAt).toFormat('d LLL yyyy'),
+                      p.reference && `ref ${p.reference}`,
+                      p.paymentAmountCents !== p.amountCents && `part of a ${formatCents(p.paymentAmountCents)} payment`,
+                      p.voided && 'void',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+                {!p.voided && canTakePayments && (
+                  <Button variant="ghost" size="sm" className="text-danger" onClick={() => setVoidPayment(p)}>
+                    Void payment
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {voiding && <VoidDialog inv={inv} onClose={() => setVoiding(false)} />}
+      {paying && <ReceivePaymentDialog customerId={inv.customerId} customerName={inv.billToName} mode={{ kind: 'new', invoiceId: inv.id }} onClose={() => setPaying(false)} />}
+      {voidPayment && (
+        <VoidPaymentDialog paymentId={voidPayment.paymentId} amountCents={voidPayment.paymentAmountCents} onClose={() => setVoidPayment(null)} />
+      )}
     </>
   );
 }

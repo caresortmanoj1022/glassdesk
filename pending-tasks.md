@@ -74,9 +74,9 @@ Material from the client:
 - [x] Invoices list (unpaid, overdue, paid, void) and a printable invoice with GST number, PO number, vehicle and disclaimers; "Print or save PDF" uses the browser
 - [x] Invoicing is blocked when the customer needs a PO number and the job has none
 - [ ] PDF file made by the server, for emailing invoices to customers
-- [ ] Manual payments; one payment applied across many invoices; unapplied credit
+- [x] Manual payments (cash, debit, credit card, cheque, e-transfer, other); one payment applied across many invoices, oldest first; leftover kept as credit and applied later; void a payment with a reason
 - [ ] Monthly customer statements
-- [ ] Decide on cross-location payments (proposed default: owner only)
+- [ ] Client to confirm cross-location payments (built as: only users who see all locations, i.e. the owner)
 
 ## Milestone 6: Stock (weeks 9–10)
 - [ ] Append-only stock movement ledger with unit cost

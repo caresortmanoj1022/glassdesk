@@ -1,13 +1,16 @@
 'use client';
 
-import { formatCents, vehicleLabel, type InvoiceStatus, type JobStatus, type VehicleDto } from '@glassdesk/shared';
-import { ArrowLeft, CarFront, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
+import { formatCents, PAYMENT_METHOD_LABELS, vehicleLabel, type InvoiceStatus, type JobStatus, type PaymentDto, type VehicleDto } from '@glassdesk/shared';
+import { ArrowLeft, CarFront, Mail, MapPin, Pencil, Phone, Plus, Trash2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { CustomerForm } from '@/components/customers/customer-form';
 import { useCustomer, useCustomerHistory, useCustomerMutation } from '@/components/customers/use-customers';
 import { VehicleForm } from '@/components/customers/vehicle-form';
+import { ReceivePaymentDialog, type ReceiveMode } from '@/components/payments/receive-payment-dialog';
+import { useCustomerPayments } from '@/components/payments/use-payments';
+import { VoidPaymentDialog } from '@/components/payments/void-payment-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, CardBody, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -55,6 +58,12 @@ export default function CustomerPage() {
   const history = useCustomerHistory(id);
   const [editing, setEditing] = useState(false);
   const [vehicle, setVehicle] = useState<VehicleDto | 'new' | null>(null);
+  const canSeeMoney = useCan('invoices.read');
+  const canTakePayments = useCan('payments.write');
+  const payments = useCustomerPayments(id, canSeeMoney);
+  const [receive, setReceive] = useState<ReceiveMode | null>(null);
+  const [voidPayment, setVoidPayment] = useState<PaymentDto | null>(null);
+  const credit = (payments.data?.items ?? []).reduce((s, p) => s + p.unappliedCents, 0);
   const toggle = useCustomerMutation((deleted: boolean) =>
     deleted ? api.post(`/customers/${id}/restore`) : api.delete(`/customers/${id}`),
   );
@@ -209,15 +218,23 @@ export default function CustomerPage() {
 
         <div className="flex flex-col gap-6 lg:col-span-2">
           <Card>
-            <CardHeader>
-              <CardTitle>Account</CardTitle>
-              <p className="text-sm text-muted">Figures for {scope}.</p>
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle>Account</CardTitle>
+                <p className="text-sm text-muted">Figures for {scope}.</p>
+              </div>
+              {canTakePayments && !c.deletedAt && (
+                <Button size="sm" onClick={() => setReceive({ kind: 'new' })}>
+                  <Wallet /> Receive payment
+                </Button>
+              )}
             </CardHeader>
             <CardBody className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="Jobs" value={h ? String(h.jobCount) : '–'} />
               <Stat label="Invoiced" value={h ? formatCents(h.invoicedCents) : '–'} />
               <Stat label="Paid" value={h ? formatCents(h.paidCents) : '–'} />
               <Stat label="Balance owing" value={h ? formatCents(h.balanceCents) : '–'} strong />
+              {credit > 0 && <Stat label="Credit on account" value={formatCents(credit)} />}
             </CardBody>
           </Card>
 
@@ -266,7 +283,8 @@ export default function CustomerPage() {
             </CardHeader>
             <ul className="divide-y divide-border text-sm">
               {h?.invoices.map((i) => (
-                <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+                <li key={i.id}>
+                  <Link href={`/invoices/${i.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-2">
                   <span className="w-14 font-medium tabular-nums">#{i.number}</span>
                   <span className="min-w-40 flex-1">
                     {day(i.issueDate)}
@@ -283,14 +301,67 @@ export default function CustomerPage() {
                       <span className="block text-xs text-muted">{formatCents(i.balanceCents)} owing</span>
                     )}
                   </span>
+                  </Link>
                 </li>
               ))}
               {h && h.invoices.length === 0 && <li className="px-5 py-4 text-muted">No invoices at {scope}.</li>}
               {history.isError && <li className="px-5 py-4 text-danger">{errorMessage(history.error)}</li>}
             </ul>
           </Card>
+
+          {canSeeMoney && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Payments</CardTitle>
+              </CardHeader>
+              <ul className="divide-y divide-border text-sm">
+                {payments.data?.items.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3" data-testid="customer-payment">
+                    <span className="min-w-40 flex-1">
+                      <span className={p.voidedAt ? 'text-muted line-through' : 'font-medium'}>
+                        {formatCents(p.amountCents)} by {PAYMENT_METHOD_LABELS[p.method].toLowerCase()}
+                      </span>
+                      <span className="block text-muted">
+                        {[
+                          day(p.receivedAt),
+                          p.reference && `ref ${p.reference}`,
+                          p.allocations.length > 0 && `paid ${p.allocations.map((a) => `#${a.invoiceNumber}`).join(', ')}`,
+                          !me?.activeLocationId && p.locationCode,
+                          p.voidedAt && `void: ${p.voidReason}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </span>
+                    {p.unappliedCents > 0 && <Badge tone="primary">{formatCents(p.unappliedCents)} credit</Badge>}
+                    {canTakePayments && p.unappliedCents > 0 && (
+                      <Button variant="secondary" size="sm" onClick={() => setReceive({ kind: 'apply', payment: p })}>
+                        Use credit
+                      </Button>
+                    )}
+                    {p.canVoid && (
+                      <Button variant="ghost" size="sm" className="text-danger" onClick={() => setVoidPayment(p)}>
+                        Void
+                      </Button>
+                    )}
+                  </li>
+                ))}
+                {payments.isSuccess && payments.data.items.length === 0 && <li className="px-5 py-4 text-muted">No payments at {scope}.</li>}
+                {payments.isError && <li className="px-5 py-4 text-danger">{errorMessage(payments.error)}</li>}
+              </ul>
+            </Card>
+          )}
         </div>
       </div>
+      {receive && <ReceivePaymentDialog customerId={c.id} customerName={c.displayName} mode={receive} onClose={() => setReceive(null)} />}
+      {voidPayment && (
+        <VoidPaymentDialog
+          paymentId={voidPayment.id}
+          amountCents={voidPayment.amountCents}
+          invoiceCount={voidPayment.allocations.length}
+          onClose={() => setVoidPayment(null)}
+        />
+      )}
 
       <Dialog open={editing} onOpenChange={setEditing}>
         {editing && (
