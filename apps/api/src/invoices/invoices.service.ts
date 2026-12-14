@@ -26,6 +26,10 @@ const detailInclude = {
     select: { code: true, name: true, addressLine1: true, addressLine2: true, city: true, province: true, postalCode: true, phone: true, email: true },
   },
   lines: { orderBy: { sortOrder: 'asc' } },
+  allocations: {
+    include: { payment: { select: { id: true, method: true, reference: true, receivedAt: true, amountCents: true, voidedAt: true } } },
+    orderBy: { createdAt: 'desc' },
+  },
 } satisfies Prisma.InvoiceInclude;
 
 type SummaryRow = Prisma.InvoiceGetPayload<{ include: typeof summaryInclude }>;
@@ -324,6 +328,17 @@ export class InvoicesService {
       createdBy: who(i.createdById),
       createdAt: i.createdAt.toISOString(),
       canVoid: auth.permissions.has('invoices.write') && i.status !== 'VOID' && i.amountPaidCents === 0,
+      // A payment received at a location this user cannot see is left out of the list.
+      payments: i.allocations.filter((a) => a.payment).map((a) => ({
+        paymentId: a.payment.id,
+        method: a.payment.method,
+        reference: a.payment.reference,
+        receivedAt: a.payment.receivedAt.toISOString(),
+        amountCents: a.amountCents,
+        paymentAmountCents: a.payment.amountCents,
+        voided: !!a.payment.voidedAt,
+      })),
+      canPay: auth.permissions.has('payments.write') && i.status !== 'VOID' && i.totalCents > i.amountPaidCents,
     };
   }
 }

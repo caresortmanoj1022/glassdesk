@@ -11,6 +11,7 @@ import { CsrfMiddleware } from './common/csrf.middleware';
 import { RequestContextMiddleware } from './context/request-context.middleware';
 import { InvoicesModule } from './invoices/invoices.controller';
 import { JobsModule } from './jobs/jobs.controller';
+import { PaymentsModule } from './payments/payments.controller';
 import { HealthModule } from './health/health.controller';
 import { LocationsModule } from './locations/locations.module';
 import { PrismaModule } from './prisma/prisma.service';
@@ -37,6 +38,7 @@ import { UsersModule } from './users/users.module';
     CatalogModule,
     JobsModule,
     InvoicesModule,
+    PaymentsModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AppExceptionFilter }],

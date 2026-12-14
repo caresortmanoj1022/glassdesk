@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { INVOICE_STATUSES, type InvoiceStatus, type ItemKind } from '../enums';
 import { optionalText, queryBool, uuid } from './common';
+import type { InvoicePaymentDto } from './payment';
 
 export const INVOICE_PAGE_SIZE = 50;
 
@@ -110,6 +111,10 @@ export interface InvoiceDto extends InvoiceSummaryDto {
   createdBy: { id: string; name: string } | null;
   createdAt: string;
   canVoid: boolean;
+  /** Payments applied to this invoice, newest first, voided ones included. */
+  payments: InvoicePaymentDto[];
+  /** Money is owing and this user may record payments. */
+  canPay: boolean;
 }
 
 /** The current (non-void) invoice of a job, shown on the job page. */

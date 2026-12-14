@@ -14,3 +14,4 @@ export * from './schemas/customer';
 export * from './schemas/catalog';
 export * from './schemas/job';
 export * from './schemas/invoice';
+export * from './schemas/payment';
