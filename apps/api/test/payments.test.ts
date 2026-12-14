@@ -168,6 +168,21 @@ describe('locations and permissions', () => {
     expect((await a.post(`/payments/${cross.body.id}/void`, { reason: 'Mistake' })).status).toBe(403);
   });
 
+  it('needs a location when the owner views all locations, and only allows locations the user works at', async () => {
+    const owner = await loginAs(app, EMAILS.owner);
+    expect((await owner.put('/auth/session/location', { locationId: null })).status).toBe(200);
+    const none = await owner.post('/payments', pay([{ invoiceId: fx.invoiceB, amountCents: 100 }], 100));
+    expect(none.status).toBe(400);
+    const atB = await owner.post('/payments', pay([{ invoiceId: fx.invoiceB, amountCents: 100 }], 100, { locationId: fx.locB }));
+    expect(atB.status).toBe(201);
+    expect(atB.body).toMatchObject({ locationId: fx.locB, appliedCents: 100 });
+
+    // A manager cannot book money into another shop's till.
+    const a = await loginAs(app, EMAILS.managerA);
+    expect((await a.post('/payments', pay([], 100, { locationId: fx.locB }))).status).toBeGreaterThanOrEqual(400);
+    expect((await a.get('/payments')).body.items).toHaveLength(0);
+  });
+
   it('technicians and the shared iPad cannot take or see payments', async () => {
     for (const email of [EMAILS.techA, EMAILS.deviceA]) {
       const c = await loginAs(app, email);

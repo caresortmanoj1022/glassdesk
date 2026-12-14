@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function login(page: Page, email: string) {
+async function login(page: Page, email: string, password = 'Password123!') {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('Password123!');
+  await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
@@ -51,6 +51,26 @@ test('paying more than is owing shows the rest as credit', async ({ page }) => {
   const owing = await dialog.getByLabel('Amount received').inputValue();
   await dialog.getByLabel('Amount received').fill((Number(owing) + 50).toFixed(2));
   await expect(dialog.getByTestId('pay-credit')).toHaveText('$50.00');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test('owner viewing all locations chooses where a payment was received', async ({ page }) => {
+  // E2E_OWNER_PASSWORD lets a local run use an owner whose password was changed after seeding.
+  await login(page, 'owner@example.com', process.env.E2E_OWNER_PASSWORD ?? 'Password123!');
+  await page.getByTestId('location-switcher').click();
+  await page.getByRole('menuitem', { name: 'All locations' }).click();
+  await expect(page.getByTestId('location-switcher')).toContainText('All locations');
+
+  await openUnpaidInvoice(page);
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  const dialog = page.getByRole('dialog');
+  // Paying one invoice starts at that invoice's shop, and the choice can be changed.
+  const where = dialog.getByLabel('Received at');
+  await expect(where).not.toHaveValue('');
+  await where.selectOption('');
+  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await expect(dialog.getByText('Choose the location that received the payment')).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 });

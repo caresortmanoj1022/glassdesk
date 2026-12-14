@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
+import { useMe } from '@/lib/queries';
 import { useOpenInvoices, usePaymentMutation } from './use-payments';
 
 const toCents = (s: string): number | null => {
@@ -49,6 +50,13 @@ export function ReceivePaymentDialog({
   );
   const owingTotal = invoices.reduce((s, i) => s + i.balanceCents, 0);
 
+  // Money lands in one shop's till. Normally that is the location being viewed; the owner
+  // viewing all locations has to say which shop took it.
+  const me = useMe().data;
+  const askLocation = mode.kind === 'new' && !!me && me.activeLocationId === null;
+  const [locationId, setLocationId] = useState('');
+  const showLocation = askLocation || new Set(invoices.map((i) => i.locationId)).size > 1;
+
   const [method, setMethod] = useState<PaymentMethod>('CHEQUE');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(DateTime.now().toISODate()!);
@@ -76,6 +84,8 @@ export function ReceivePaymentDialog({
     if (!open.isSuccess) return;
     if (mode.kind === 'apply') fill(mode.payment.unappliedCents);
     else {
+      // Paying one invoice: it was most likely paid at that invoice's shop.
+      if (mode.invoiceId && invoices[0]) setLocationId(invoices[0].locationId);
       setAmount(owingTotal ? toInput(owingTotal) : '');
       fill(owingTotal);
     }
@@ -93,6 +103,7 @@ export function ReceivePaymentDialog({
     const today = date === DateTime.now().toISODate();
     return api.post<PaymentDto>('/payments', {
       customerId,
+      locationId: askLocation ? locationId : undefined,
       method,
       amountCents: available,
       // A past date is recorded at midday so it stays on that day in any time zone nearby.
@@ -105,6 +116,7 @@ export function ReceivePaymentDialog({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (askLocation && !locationId) return setError('Choose the location that received the payment');
     if (available === null || (mode.kind === 'new' && available <= 0)) return setError('Enter the amount received');
     if (bad) return setError(`Invoice #${bad.i.number}: enter at most ${formatCents(bad.i.balanceCents)}`);
     if (leftover !== null && leftover < 0) return setError('The amounts for the invoices add up to more than the payment');
@@ -146,6 +158,18 @@ export function ReceivePaymentDialog({
               <Field label="Reference (optional)" htmlFor="pay-ref" hint="Cheque number, e-transfer reference">
                 <Input id="pay-ref" value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)} />
               </Field>
+              {askLocation && (
+                <Field label="Received at" htmlFor="pay-location" hint="The shop that took the money">
+                  <Select id="pay-location" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+                    <option value="">Choose a location…</option>
+                    {me.locations.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
             </div>
           ) : (
             <p className="text-sm">
@@ -172,7 +196,8 @@ export function ReceivePaymentDialog({
               {invoices.map((i) => (
                 <li key={i.id} className="flex items-center gap-3 px-3 py-2" data-testid="pay-invoice">
                   <span className="min-w-0 flex-1 text-sm">
-                    <span className="font-medium">#{i.number}</span> · {DateTime.fromISO(i.issueDate).toFormat('d LLL yyyy')}
+                    <span className="font-medium">#{i.number}</span>
+                    {showLocation && ` · ${i.locationCode}`} · {DateTime.fromISO(i.issueDate).toFormat('d LLL yyyy')}
                     {i.poNumber && ` · PO ${i.poNumber}`}
                     <span className="block text-muted">{formatCents(i.balanceCents)} owing</span>
                   </span>
