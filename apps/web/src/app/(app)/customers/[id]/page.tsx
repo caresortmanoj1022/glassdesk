@@ -1,7 +1,7 @@
 'use client';
 
 import { formatCents, PAYMENT_METHOD_LABELS, vehicleLabel, type InvoiceStatus, type JobStatus, type PaymentDto, type VehicleDto } from '@glassdesk/shared';
-import { ArrowLeft, CarFront, Mail, MapPin, Pencil, Phone, Plus, Trash2, Wallet } from 'lucide-react';
+import { ArrowLeft, CarFront, FileText, Mail, MapPin, Pencil, Phone, Plus, Trash2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -223,11 +223,20 @@ export default function CustomerPage() {
                 <CardTitle>Account</CardTitle>
                 <p className="text-sm text-muted">Figures for {scope}.</p>
               </div>
-              {canTakePayments && !c.deletedAt && (
-                <Button size="sm" onClick={() => setReceive({ kind: 'new' })}>
-                  <Wallet /> Receive payment
-                </Button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {canSeeMoney && (
+                  <Button variant="secondary" size="sm" asChild>
+                    <Link href={`/customers/${c.id}/statement`}>
+                      <FileText /> Statement
+                    </Link>
+                  </Button>
+                )}
+                {canTakePayments && !c.deletedAt && (
+                  <Button size="sm" onClick={() => setReceive({ kind: 'new' })}>
+                    <Wallet /> Receive payment
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardBody className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="Jobs" value={h ? String(h.jobCount) : '–'} />
