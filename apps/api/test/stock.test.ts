@@ -85,7 +85,7 @@ describe('stock adjustments', () => {
   it('flags parts at or below their low-stock level, and below zero', async () => {
     const a = await loginAs(app, EMAILS.managerA);
     await a.post('/stock/adjustments', adjust('RECEIVED', 3, { unitCostCents: 1000 }));
-    let res = await a.put(`/stock/items/${part}/settings`, { minQuantity: '2' });
+    const res = await a.put(`/stock/items/${part}/settings`, { minQuantity: '2' });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ onHand: 3, low: false, levels: [expect.objectContaining({ minQuantity: 2 })] });
     expect((await a.get('/stock?low=true')).body).toEqual([]);
