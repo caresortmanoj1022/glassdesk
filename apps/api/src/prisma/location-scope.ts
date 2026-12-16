@@ -50,6 +50,8 @@ interface ScopeDef {
   basis: ScopeBasis;
   where: (ids: string[], auth: AuthContext) => Where;
   create: CreateRule;
+  /** Ledger: rows are created (checked by `create`) but never updated or deleted. */
+  appendOnly?: boolean;
 }
 
 const inIds = (ids: string[]) => ({ in: ids });
@@ -111,6 +113,13 @@ export const SCOPES: Partial<Record<Prisma.ModelName, ScopeDef>> = {
     where: (ids) => ({ locationId: inIds(ids) }),
     create: { kind: 'appendOnly' },
   },
+  StockMovement: {
+    basis: 'active',
+    where: (ids) => ({ locationId: inIds(ids) }),
+    create: { kind: 'column', field: 'locationId' },
+    appendOnly: true,
+  },
+  StockSetting: { basis: 'active', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'column', field: 'locationId' } },
 };
 
 /** Models the scoped client may never touch; use PrismaService.system (auth) or raw SQL (sequences). */
@@ -340,7 +349,7 @@ export function createScopedClient(base: PrismaClient) {
             return query(a);
           }
 
-          if (def.create.kind === 'appendOnly' && (WRITE_WHERE_OPS.has(operation) || operation === 'upsert')) {
+          if ((def.create.kind === 'appendOnly' || def.appendOnly) && (WRITE_WHERE_OPS.has(operation) || operation === 'upsert')) {
             throw new LocationScopeError(`${model} is append-only`);
           }
 

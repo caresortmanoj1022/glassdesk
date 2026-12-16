@@ -165,6 +165,30 @@ describe('scoped client (central location filter)', () => {
     await expect(prisma.system.auditLog.updateMany({ data: { action: 'x' } })).rejects.toThrow(/append-only/);
   });
 
+  it("keeps the stock ledger per location and append-only, and stock settings per location", async () => {
+    const item = await prisma.system.catalogItem.create({ data: { kind: 'PART', code: 'P-1', name: 'Part', defaultPriceCents: 100, trackInventory: true } });
+    const move = (locationId: string) => ({ locationId, itemId: item.id, type: 'ADJUSTMENT' as const, quantity: 2, valueCents: 200, createdById: fx.owner });
+    await prisma.system.stockMovement.createMany({ data: [move(fx.locA), move(fx.locB)] });
+    await prisma.system.stockSetting.createMany({ data: [fx.locA, fx.locB].map((locationId) => ({ locationId, itemId: item.id, minQuantity: 1 })) });
+
+    await asManagerA(async () => {
+      expect(await prisma.db.stockMovement.findMany()).toEqual([expect.objectContaining({ locationId: fx.locA })]);
+      expect(await prisma.db.stockSetting.findMany()).toEqual([expect.objectContaining({ locationId: fx.locA })]);
+      expect(await prisma.db.catalogItem.findFirst({ where: { id: item.id }, include: { stockMovements: true } })).toMatchObject({
+        stockMovements: [expect.objectContaining({ locationId: fx.locA })],
+      });
+      await expect(prisma.db.stockMovement.create({ data: move(fx.locB) })).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(
+        prisma.db.stockSetting.create({ data: { locationId: fx.locB, itemId: item.id, minQuantity: 5 } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(prisma.db.stockMovement.updateMany({ data: { valueCents: 0 } })).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(prisma.db.stockMovement.deleteMany({})).rejects.toBeInstanceOf(LocationScopeError);
+      await prisma.db.stockMovement.create({ data: move(fx.locA) });
+    });
+    await expect(prisma.system.stockMovement.updateMany({ data: { valueCents: 0 } })).rejects.toThrow(/append-only/);
+    expect(await prisma.system.stockMovement.count()).toBe(3);
+  });
+
   it('owner with "all locations" sees everything; with one location only that one', async () => {
     expect(await asOwnerAll(() => prisma.db.job.count())).toBe(2);
     expect(await as(fx.owner, 'OWNER', 'ALL', fx.locB, () => prisma.db.job.findMany())).toMatchObject([{ id: fx.jobB }]);

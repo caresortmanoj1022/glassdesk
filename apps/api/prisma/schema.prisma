@@ -54,10 +54,12 @@ model Location {
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  members  UserLocation[]
-  jobs     Job[]
-  invoices Invoice[]
-  payments Payment[]
+  members        UserLocation[]
+  jobs           Job[]
+  invoices       Invoice[]
+  payments       Payment[]
+  stockMovements StockMovement[]
+  stockSettings  StockSetting[]
 
   @@map("locations")
 }
@@ -305,8 +307,10 @@ model CatalogItem {
   updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime?   @map("deleted_at") @db.Timestamptz(3)
 
-  prices   CatalogItemPrice[]
-  jobLines JobLine[]
+  prices         CatalogItemPrice[]
+  jobLines       JobLine[]
+  stockMovements StockMovement[]
+  stockSettings  StockSetting[]
 
   @@map("catalog_items")
 }
@@ -372,12 +376,13 @@ model Job {
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
 
-  lines         JobLine[]
-  notes         JobNote[]
-  photos        JobPhoto[]
-  statusChanges JobStatusChange[]
+  lines          JobLine[]
+  notes          JobNote[]
+  photos         JobPhoto[]
+  statusChanges  JobStatusChange[]
   /// At most one non-void invoice per job (partial unique index in migration SQL)
-  invoices      Invoice[]
+  invoices       Invoice[]
+  stockMovements StockMovement[]
 
   @@index([locationId, status])
   @@index([locationId, scheduledStart])
@@ -586,3 +591,53 @@ model PaymentAllocation {
 }
 
 // Statements are generated on demand from invoices + allocations; no table.
+
+// ───────────────────────── 7. Inventory
+
+enum StockMovementType {
+  /// Stock received, damaged, returned or corrected by hand (reason says which)
+  ADJUSTMENT
+  /// Parts used on a job (negative) or put back when the job is reopened (positive)
+  JOB
+
+  @@map("stock_movement_type")
+}
+
+/// Append-only stock ledger. Stock on hand is the sum of quantities per item and location,
+/// and stock value the sum of valueCents (average cost). Rows are never updated or deleted.
+model StockMovement {
+  id          String            @id @default(uuid()) @db.Uuid
+  locationId  String            @map("location_id") @db.Uuid
+  location    Location          @relation(fields: [locationId], references: [id])
+  itemId      String            @map("item_id") @db.Uuid
+  item        CatalogItem       @relation(fields: [itemId], references: [id])
+  type        StockMovementType
+  /// Signed: positive in, negative out
+  quantity    Decimal           @db.Decimal(10, 3)
+  /// Signed value at cost of this movement
+  valueCents  Int               @map("value_cents")
+  /// Adjustment reason (see STOCK_REASONS)
+  reason      String?
+  note        String?
+  jobId       String?           @map("job_id") @db.Uuid
+  job         Job?              @relation(fields: [jobId], references: [id])
+  createdById String            @map("created_by_id") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([locationId, itemId, createdAt])
+  @@index([jobId])
+  @@map("stock_movements")
+}
+
+/// Per item and location: the level below which the part shows as low.
+model StockSetting {
+  locationId  String      @map("location_id") @db.Uuid
+  location    Location    @relation(fields: [locationId], references: [id])
+  itemId      String      @map("item_id") @db.Uuid
+  item        CatalogItem @relation(fields: [itemId], references: [id])
+  minQuantity Decimal     @default(0) @map("min_quantity") @db.Decimal(10, 3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([locationId, itemId])
+  @@map("stock_settings")
+}
