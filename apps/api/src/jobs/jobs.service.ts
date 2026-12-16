@@ -26,6 +26,7 @@ import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
+import { StockService } from '../stock/stock.service';
 import type { Tx } from '../prisma/types';
 import { randomUUID } from 'node:crypto';
 import { SequencesService } from '../sequences/sequences.service';
@@ -149,6 +150,7 @@ export class JobsService {
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
     private readonly storage: StorageService,
+    private readonly stock: StockService,
   ) {}
 
   async list(q: JobListQuery): Promise<Paginated<JobSummaryDto>> {
@@ -336,6 +338,8 @@ export class JobsService {
         after: { status: row.status, reason: input.reason ?? null },
         locationId: before.locationId,
       });
+      // Completing a job uses up its stock parts; reopening it puts them back.
+      if (input.to === 'COMPLETED' || before.status === 'COMPLETED') await this.stock.syncJob(tx, id);
     });
     return this.get(id);
   }

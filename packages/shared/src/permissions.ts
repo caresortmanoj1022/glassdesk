@@ -21,6 +21,10 @@ export const PERMISSIONS = [
   'invoices.read',
   'invoices.write',
   'payments.write',
+  /** See stock levels and history. */
+  'stock.read',
+  /** Adjust stock and set low-stock levels. */
+  'stock.write',
   'reports.read',
   'device.unlock',
 ] as const;
@@ -40,6 +44,8 @@ const MANAGER: Permission[] = [
   'invoices.read',
   'invoices.write',
   'payments.write',
+  'stock.read',
+  'stock.write',
   'reports.read',
 ];
 
@@ -51,6 +57,7 @@ const TECHNICIAN: Permission[] = [
   'customers.write',
   'jobs.read',
   'jobs.write',
+  'stock.read',
 ];
 
 const SHARED_DEVICE: Permission[] = ['locations.read', 'settings.read', 'catalog.read', 'jobs.read', 'device.unlock'];

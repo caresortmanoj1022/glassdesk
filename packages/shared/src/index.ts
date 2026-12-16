@@ -16,3 +16,4 @@ export * from './schemas/job';
 export * from './schemas/invoice';
 export * from './schemas/payment';
 export * from './schemas/statement';
+export * from './schemas/stock';

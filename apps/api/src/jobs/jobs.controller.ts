@@ -40,6 +40,7 @@ import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { requireAuth } from '../context/request-context';
+import { StockModule } from '../stock/stock.controller';
 import { JobsService, type UploadedPhoto } from './jobs.service';
 
 @Controller('jobs')
@@ -146,5 +147,5 @@ export class JobsController {
   }
 }
 
-@Module({ imports: [AuditModule], controllers: [JobsController], providers: [JobsService] })
+@Module({ imports: [AuditModule, StockModule], controllers: [JobsController], providers: [JobsService] })
 export class JobsModule {}
