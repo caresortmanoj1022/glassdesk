@@ -553,7 +553,55 @@ async function main(): Promise<void> {
     ],
   });
 
+  // Stock: an opening count 90 days ago at about 55% of the price, a low-stock level, then the
+  // parts used by every finished job, written the same way the app writes them.
+  const cost = new Map(parts.map((p) => [p.id, Math.round(p.defaultPriceCents * 0.55)]));
+  const opened = new Date(Date.now() - 90 * 86_400_000);
+  for (const location of [nisku, leduc]) {
+    for (const p of parts) {
+      const glass = p.code.includes('-WS-') || p.code.includes('-DG-') || p.code.includes('-BG-');
+      const quantity = glass ? faker.number.int({ min: 2, max: 8 }) : faker.number.int({ min: 15, max: 40 });
+      await prisma.stockMovement.create({
+        data: {
+          locationId: location.id,
+          itemId: p.id,
+          type: 'ADJUSTMENT',
+          reason: 'OPENING',
+          quantity,
+          valueCents: quantity * cost.get(p.id)!,
+          note: 'Opening count',
+          createdById: owner.id,
+          createdAt: opened,
+        },
+      });
+      await prisma.stockSetting.create({ data: { locationId: location.id, itemId: p.id, minQuantity: glass ? 2 : 10 } });
+    }
+  }
+  const finished = await prisma.job.findMany({
+    where: { status: { in: ['COMPLETED', 'INVOICED', 'PAID'] } },
+    select: { id: true, number: true, locationId: true, completedAt: true, lines: { where: { catalogItem: { trackInventory: true } } } },
+    orderBy: { completedAt: 'asc' },
+  });
+  for (const j of finished) {
+    for (const l of j.lines) {
+      await prisma.stockMovement.create({
+        data: {
+          locationId: j.locationId,
+          itemId: l.catalogItemId!,
+          type: 'JOB',
+          quantity: l.quantity.negated(),
+          valueCents: -Math.round(Number(l.quantity) * cost.get(l.catalogItemId!)!),
+          jobId: j.id,
+          note: `Job #${j.number}`,
+          createdById: owner.id,
+          createdAt: j.completedAt ?? new Date(),
+        },
+      });
+    }
+  }
+
   const counts = {
+    stockMovements: await prisma.stockMovement.count(),
     locations: await prisma.location.count(),
     users: await prisma.user.count(),
     customers: await prisma.customer.count(),

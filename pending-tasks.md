@@ -81,9 +81,14 @@ Material from the client:
 - [ ] Client to confirm cross-location payments (built as: only users who see all locations, i.e. the owner)
 
 ## Milestone 6: Stock (weeks 9–10)
-- [ ] Append-only stock movement ledger with unit cost
-- [ ] Adjustments, stock counts, low-stock alerts, transfers between locations
-- [ ] Completing a job uses up the parts on it
+- [x] Append-only stock movement ledger with value at average cost (database refuses edits and deletes)
+- [x] Stock page: on hand and value per location, low-stock filter, each part's history
+- [x] Adjustments with a reason (received, opening stock, returned unused, damaged, returned to supplier, correction); received stock records its cost
+- [x] Low-stock level per part and location
+- [x] Completing a job uses up the parts on it; reopening the job puts them back
+- [ ] Transfers between locations
+- [ ] Stock counts (count the shelf, the app posts the differences)
+- [ ] Client to confirm: average cost for stock value; jobs may be completed with no stock (level goes below zero and shows as low); technicians see stock but cannot adjust it
 - [ ] Opening stock count (today, part numbers only exist as free text in job notes)
 
 ## Milestone 7: Ordering (week 11)

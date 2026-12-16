@@ -46,6 +46,8 @@ export function useJobMutation<TVars, TResult = unknown>(fn: (vars: TVars) => Pr
         qc.invalidateQueries({ queryKey: jobKeys.all }),
         qc.invalidateQueries({ queryKey: ['calendar'] }),
         qc.invalidateQueries({ queryKey: ['customers'] }),
+        // Completing or reopening a job moves its parts in and out of stock.
+        qc.invalidateQueries({ queryKey: ['stock'] }),
       ]);
     },
   });
