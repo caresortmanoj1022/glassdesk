@@ -44,6 +44,7 @@ interface Post {
   reason?: StockReason | null;
   note?: string | null;
   jobId?: string | null;
+  countId?: string | null;
   /** Cost of one unit for stock coming in; otherwise the current average cost is used. */
   unitCostCents?: number;
   /** Exact value to record (used to put back a job's parts at the value they left with). */
@@ -97,7 +98,11 @@ export class StockService {
       db.stockSetting.findMany({ where: { itemId } }),
       db.stockMovement.findMany({
         where: { itemId },
-        include: { location: { select: { code: true } }, job: { select: { id: true, number: true } } },
+        include: {
+          location: { select: { code: true } },
+          job: { select: { id: true, number: true } },
+          count: { select: { id: true, number: true } },
+        },
         orderBy: { createdAt: 'desc' },
         take: MOVEMENT_PAGE + 1,
       }),
@@ -120,11 +125,14 @@ export class StockService {
               ? Number(m.quantity) < 0
                 ? 'Used on job'
                 : 'Job reopened'
-              : (STOCK_REASONS[m.reason as StockReason]?.label ?? 'Adjustment'),
+              : m.type === 'COUNT'
+                ? 'Stock count'
+                : (STOCK_REASONS[m.reason as StockReason]?.label ?? 'Adjustment'),
           quantity: toQty(toMilli(m.quantity)),
           valueCents: m.valueCents,
           note: m.note,
           job: m.job,
+          count: m.count,
           by: users.find((u) => u.id === m.createdById)?.name ?? null,
         }),
       ),
@@ -224,17 +232,34 @@ export class StockService {
     }
   }
 
+  /**
+   * Bring one part at one location to a counted quantity by posting the difference.
+   * Returns what the system had (thousandths) and the movement written, if there was a difference.
+   */
+  async postCount(tx: Tx, p: { locationId: string; itemId: string; countedMilli: number; countId: string; note: string }) {
+    await this.lock(tx, p.locationId, p.itemId);
+    const { onHand } = await this.level(tx, p.locationId, p.itemId);
+    const diff = p.countedMilli - onHand;
+    if (diff === 0) return { expectedMilli: onHand, movement: null };
+    const movement = await this.post(tx, { locationId: p.locationId, itemId: p.itemId, type: 'COUNT', quantityMilli: diff, countId: p.countId, note: p.note });
+    return { expectedMilli: onHand, movement };
+  }
+
+  /** Raw SQL only for a transaction-scoped advisory lock: two movements for the same part and
+   * location must not read the same on-hand figure. It touches no table, so needs no scoping. */
+  private async lock(tx: Tx, locationId: string, itemId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${locationId}:${itemId}`}, 0))`;
+  }
+
+  private async level(tx: Tx, locationId: string, itemId: string) {
+    const sum = await tx.stockMovement.aggregate({ where: { locationId, itemId }, _sum: { quantity: true, valueCents: true } });
+    return { onHand: toMilli(sum._sum.quantity), value: sum._sum.valueCents ?? 0 };
+  }
+
   /** Append one movement, valued at cost. Serialised per item and location so averages stay right. */
   private async post(tx: Tx, p: Post) {
-    // Raw SQL only for a transaction-scoped advisory lock: two movements for the same part and
-    // location must not read the same on-hand figure. It touches no table, so needs no scoping.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${p.locationId}:${p.itemId}`}, 0))`;
-    const sum = await tx.stockMovement.aggregate({
-      where: { locationId: p.locationId, itemId: p.itemId },
-      _sum: { quantity: true, valueCents: true },
-    });
-    const onHand = toMilli(sum._sum.quantity);
-    const value = sum._sum.valueCents ?? 0;
+    await this.lock(tx, p.locationId, p.itemId);
+    const { onHand, value } = await this.level(tx, p.locationId, p.itemId);
     const q = p.quantityMilli;
     let valueCents: number;
     if (p.valueCents !== undefined) valueCents = p.valueCents;
@@ -260,6 +285,7 @@ export class StockService {
         reason: p.reason ?? null,
         note: p.note ?? null,
         jobId: p.jobId ?? null,
+        countId: p.countId ?? null,
         createdById: requireAuth().actingUserId ?? requireAuth().userId,
       },
     });

@@ -189,6 +189,31 @@ describe('scoped client (central location filter)', () => {
     expect(await prisma.system.stockMovement.count()).toBe(3);
   });
 
+  it('keeps stock counts and their lines per location', async () => {
+    const item = await prisma.system.catalogItem.create({ data: { kind: 'PART', code: 'P-2', name: 'Part', defaultPriceCents: 100, trackInventory: true } });
+    const [countA, countB] = await Promise.all(
+      [fx.locA, fx.locB].map((locationId, i) =>
+        prisma.system.stockCount.create({
+          data: { number: i + 1, locationId, createdById: fx.owner, lines: { create: [{ itemId: item.id }] } },
+        }),
+      ),
+    );
+
+    await asManagerA(async () => {
+      expect(await prisma.db.stockCount.findMany()).toEqual([expect.objectContaining({ id: countA!.id })]);
+      expect(await prisma.db.stockCountLine.findMany()).toEqual([expect.objectContaining({ countId: countA!.id })]);
+      expect(await prisma.db.catalogItem.findFirst({ where: { id: item.id }, include: { stockCountLines: true } })).toMatchObject({
+        stockCountLines: [expect.objectContaining({ countId: countA!.id })],
+      });
+      await expect(
+        prisma.db.stockCount.create({ data: { number: 9, locationId: fx.locB, createdById: fx.managerA } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(prisma.db.stockCountLine.create({ data: { countId: countB!.id, itemId: item.id } })).rejects.toBeInstanceOf(LocationScopeError);
+      expect((await prisma.db.stockCountLine.updateMany({ data: { counted: 3 } })).count).toBe(1);
+    });
+    expect((await prisma.system.stockCountLine.findFirst({ where: { countId: countB!.id } }))?.counted).toBeNull();
+  });
+
   it('owner with "all locations" sees everything; with one location only that one', async () => {
     expect(await asOwnerAll(() => prisma.db.job.count())).toBe(2);
     expect(await as(fx.owner, 'OWNER', 'ALL', fx.locB, () => prisma.db.job.findMany())).toMatchObject([{ id: fx.jobB }]);

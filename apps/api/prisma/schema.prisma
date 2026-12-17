@@ -60,6 +60,7 @@ model Location {
   payments       Payment[]
   stockMovements StockMovement[]
   stockSettings  StockSetting[]
+  stockCounts    StockCount[]
 
   @@map("locations")
 }
@@ -307,10 +308,11 @@ model CatalogItem {
   updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime?   @map("deleted_at") @db.Timestamptz(3)
 
-  prices         CatalogItemPrice[]
-  jobLines       JobLine[]
-  stockMovements StockMovement[]
-  stockSettings  StockSetting[]
+  prices          CatalogItemPrice[]
+  jobLines        JobLine[]
+  stockMovements  StockMovement[]
+  stockSettings   StockSetting[]
+  stockCountLines StockCountLine[]
 
   @@map("catalog_items")
 }
@@ -599,6 +601,8 @@ enum StockMovementType {
   ADJUSTMENT
   /// Parts used on a job (negative) or put back when the job is reopened (positive)
   JOB
+  /// Difference found by a stock count
+  COUNT
 
   @@map("stock_movement_type")
 }
@@ -621,12 +625,66 @@ model StockMovement {
   note        String?
   jobId       String?           @map("job_id") @db.Uuid
   job         Job?              @relation(fields: [jobId], references: [id])
+  countId     String?           @map("count_id") @db.Uuid
+  count       StockCount?       @relation(fields: [countId], references: [id])
   createdById String            @map("created_by_id") @db.Uuid
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([locationId, itemId, createdAt])
   @@index([jobId])
+  @@index([countId])
   @@map("stock_movements")
+}
+
+enum StockCountStatus {
+  /// Being counted; nothing has changed in stock yet
+  OPEN
+  /// Differences written to the stock ledger
+  POSTED
+  CANCELLED
+
+  @@map("stock_count_status")
+}
+
+/// A shelf count at one location. Posting it writes the differences to the ledger.
+model StockCount {
+  id            String           @id @default(uuid()) @db.Uuid
+  number        Int              @unique
+  locationId    String           @map("location_id") @db.Uuid
+  location      Location         @relation(fields: [locationId], references: [id])
+  status        StockCountStatus @default(OPEN)
+  note          String?
+  createdById   String           @map("created_by_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  postedAt      DateTime?        @map("posted_at") @db.Timestamptz(3)
+  postedById    String?          @map("posted_by_id") @db.Uuid
+  cancelledAt   DateTime?        @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById String?          @map("cancelled_by_id") @db.Uuid
+
+  lines     StockCountLine[]
+  movements StockMovement[]
+
+  @@index([locationId, status])
+  @@map("stock_counts")
+}
+
+/// One part on a count. `counted` is null until someone counts it; uncounted parts are left as they are.
+model StockCountLine {
+  countId     String      @map("count_id") @db.Uuid
+  count       StockCount  @relation(fields: [countId], references: [id])
+  itemId      String      @map("item_id") @db.Uuid
+  item        CatalogItem @relation(fields: [itemId], references: [id])
+  counted     Decimal?    @db.Decimal(10, 3)
+  countedAt   DateTime?   @map("counted_at") @db.Timestamptz(3)
+  countedById String?     @map("counted_by_id") @db.Uuid
+  /// Filled when posted: what the system had, and the change written to the ledger
+  expected    Decimal?    @db.Decimal(10, 3)
+  difference  Decimal?    @db.Decimal(10, 3)
+  valueCents  Int?        @map("value_cents")
+
+  @@id([countId, itemId])
+  @@map("stock_count_lines")
 }
 
 /// Per item and location: the level below which the part shows as low.

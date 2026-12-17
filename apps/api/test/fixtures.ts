@@ -39,7 +39,13 @@ export async function seedFixtures(prisma: PrismaClient): Promise<Fixtures> {
     `TRUNCATE TABLE ${tables.map((t) => `"public"."${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`,
   );
   // The fixture jobs and invoices below use numbers 1 and 2.
-  await prisma.numberSequence.createMany({ data: [{ key: 'job', nextValue: 3 }, { key: 'invoice', nextValue: 3 }] });
+  await prisma.numberSequence.createMany({
+    data: [
+      { key: 'job', nextValue: 3 },
+      { key: 'invoice', nextValue: 3 },
+      { key: 'stock_count', nextValue: 1 },
+    ],
+  });
 
   const tax = await prisma.taxRate.create({ data: { code: 'GST', name: 'GST', rateBps: 500 } });
   await prisma.businessSettings.create({ data: { id: 1, legalName: 'Test Glass Ltd.', displayName: 'Test Glass' } });

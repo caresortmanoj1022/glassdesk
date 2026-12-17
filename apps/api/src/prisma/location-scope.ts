@@ -120,6 +120,12 @@ export const SCOPES: Partial<Record<Prisma.ModelName, ScopeDef>> = {
     appendOnly: true,
   },
   StockSetting: { basis: 'active', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'column', field: 'locationId' } },
+  StockCount: { basis: 'active', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'column', field: 'locationId' } },
+  StockCountLine: {
+    basis: 'active',
+    where: (ids) => ({ count: { locationId: inIds(ids) } }),
+    create: { kind: 'parent', field: 'countId', parent: 'StockCount' },
+  },
 };
 
 /** Models the scoped client may never touch; use PrismaService.system (auth) or raw SQL (sequences). */

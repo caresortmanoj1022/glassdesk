@@ -1,6 +1,14 @@
-import { Body, Controller, Get, Module, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Module, Param, Post, Put, Query } from '@nestjs/common';
 import {
   stockAdjustmentSchema,
+  stockCountCreateSchema,
+  stockCountLinesSchema,
+  stockCountListQuerySchema,
+  type StockCountCreateInput,
+  type StockCountDto,
+  type StockCountLinesInput,
+  type StockCountListQuery,
+  type StockCountSummaryDto,
   stockListQuerySchema,
   stockSettingSchema,
   type StockAdjustmentInput,
@@ -13,6 +21,7 @@ import { AuditModule } from '../audit/audit.module';
 import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { StockCountsService } from './stock-counts.service';
 import { StockService } from './stock.service';
 
 @Controller('stock')
@@ -44,5 +53,53 @@ export class StockController {
   }
 }
 
-@Module({ imports: [AuditModule], controllers: [StockController], providers: [StockService], exports: [StockService] })
+@Controller('stock/counts')
+export class StockCountsController {
+  constructor(private readonly counts: StockCountsService) {}
+
+  @RequirePermission('stock.read')
+  @Get()
+  list(@Query(new ZodValidationPipe(stockCountListQuerySchema)) q: StockCountListQuery): Promise<StockCountSummaryDto[]> {
+    return this.counts.list(q);
+  }
+
+  @RequirePermission('stock.read')
+  @Get(':id')
+  get(@Param('id', UuidPipe) id: string): Promise<StockCountDto> {
+    return this.counts.get(id);
+  }
+
+  @RequirePermission('stock.write')
+  @Post()
+  create(@Body(new ZodValidationPipe(stockCountCreateSchema)) body: StockCountCreateInput): Promise<StockCountDto> {
+    return this.counts.create(body);
+  }
+
+  @RequirePermission('stock.write')
+  @Put(':id/lines')
+  saveLines(@Param('id', UuidPipe) id: string, @Body(new ZodValidationPipe(stockCountLinesSchema)) body: StockCountLinesInput): Promise<StockCountDto> {
+    return this.counts.saveLines(id, body);
+  }
+
+  @RequirePermission('stock.write')
+  @Post(':id/post')
+  @HttpCode(200)
+  post(@Param('id', UuidPipe) id: string): Promise<StockCountDto> {
+    return this.counts.post(id);
+  }
+
+  @RequirePermission('stock.write')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@Param('id', UuidPipe) id: string): Promise<StockCountDto> {
+    return this.counts.cancel(id);
+  }
+}
+
+@Module({
+  imports: [AuditModule],
+  controllers: [StockController, StockCountsController],
+  providers: [StockService, StockCountsService],
+  exports: [StockService],
+})
 export class StockModule {}

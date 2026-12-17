@@ -19,7 +19,8 @@ export const STOCK_REASON_KEYS = Object.keys(STOCK_REASONS) as StockReason[];
 /** Reasons where the cost paid is asked for. Others in-movements use the current average cost. */
 export const STOCK_REASONS_WITH_COST: readonly StockReason[] = ['RECEIVED', 'OPENING'];
 
-export const STOCK_MOVEMENT_TYPE_LABELS = { ADJUSTMENT: 'Adjustment', JOB: 'Job' } as const;
+export const STOCK_MOVEMENT_TYPE_LABELS = { ADJUSTMENT: 'Adjustment', JOB: 'Job', COUNT: 'Stock count' } as const;
+export const STOCK_MOVEMENT_TYPES = Object.keys(STOCK_MOVEMENT_TYPE_LABELS) as StockMovementType[];
 export type StockMovementType = keyof typeof STOCK_MOVEMENT_TYPE_LABELS;
 
 /** A quantity as thousandths (integer), from "2", "1.5" or 2. Signed when `signed`. */
@@ -113,6 +114,8 @@ export interface StockMovementDto {
   valueCents: number;
   note: string | null;
   job: { id: string; number: number } | null;
+  /** The stock count that found this difference. */
+  count: { id: string; number: number } | null;
   by: string | null;
 }
 
@@ -120,4 +123,79 @@ export interface StockItemDetailDto extends StockItemDto {
   movements: StockMovementDto[];
   /** More movements exist than were returned. */
   moreMovements: boolean;
+}
+
+// ───────── Stock counts
+
+export const STOCK_COUNT_STATUSES = ['OPEN', 'POSTED', 'CANCELLED'] as const;
+export type StockCountStatus = (typeof STOCK_COUNT_STATUSES)[number];
+export const STOCK_COUNT_STATUS_LABELS: Record<StockCountStatus, string> = {
+  OPEN: 'Counting',
+  POSTED: 'Posted',
+  CANCELLED: 'Cancelled',
+};
+
+export const stockCountCreateSchema = z.object({
+  /** Needed when viewing all locations; otherwise the location being viewed. */
+  locationId: uuid.optional(),
+  note: optionalText(500),
+});
+export type StockCountCreateInput = z.infer<typeof stockCountCreateSchema>;
+
+export const stockCountLinesSchema = z.object({
+  lines: z
+    .array(
+      z.object({
+        itemId: uuid,
+        /** What is on the shelf, parsed to thousandths. Null or "" clears the count. */
+        counted: z.union([z.literal(''), z.null()]).transform(() => null).or(milli({ signed: false, allowZero: true })),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+export type StockCountLinesInput = z.infer<typeof stockCountLinesSchema>;
+
+export const stockCountListQuerySchema = z.object({
+  status: z.enum(STOCK_COUNT_STATUSES).optional(),
+});
+export type StockCountListQuery = z.infer<typeof stockCountListQuerySchema>;
+
+export interface StockCountSummaryDto {
+  id: string;
+  number: number;
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  status: StockCountStatus;
+  note: string | null;
+  createdAt: string;
+  createdBy: string | null;
+  postedAt: string | null;
+  postedBy: string | null;
+  cancelledAt: string | null;
+  /** Parts on the count, and how many have been counted. */
+  lineCount: number;
+  countedCount: number;
+}
+
+export interface StockCountLineDto {
+  itemId: string;
+  code: string;
+  name: string;
+  unit: string;
+  /** In the system: live while counting, as it was when posted afterwards (null if not counted). */
+  expected: number | null;
+  /** Null until counted. */
+  counted: number | null;
+  /** counted − expected, or null until counted. */
+  difference: number | null;
+  /** Value of the difference at cost: an estimate while counting, the ledger value once posted. */
+  valueCents: number | null;
+  countedBy: string | null;
+  countedAt: string | null;
+}
+
+export interface StockCountDto extends StockCountSummaryDto {
+  lines: StockCountLineDto[];
 }
