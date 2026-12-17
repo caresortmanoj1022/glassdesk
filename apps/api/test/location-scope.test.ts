@@ -214,6 +214,25 @@ describe('scoped client (central location filter)', () => {
     expect((await prisma.system.stockCountLine.findFirst({ where: { countId: countB!.id } }))?.counted).toBeNull();
   });
 
+  it('shows a transfer to both of its locations, and lets only someone who sees both create one', async () => {
+    const asManagerB = <T>(fn: () => Promise<T>) => as(fx.managerB, 'MANAGER', [fx.locB], fx.locB, fn);
+    const t = await prisma.system.stockTransfer.create({
+      data: { number: 1, fromLocationId: fx.locA, toLocationId: fx.locB, createdById: fx.owner },
+    });
+    const item = await prisma.system.catalogItem.create({ data: { kind: 'PART', code: 'P-3', name: 'Part', defaultPriceCents: 100, trackInventory: true } });
+    await prisma.system.stockTransferLine.create({ data: { transferId: t.id, itemId: item.id, quantity: 1, valueCents: 100 } });
+
+    expect(await asManagerA(() => prisma.db.stockTransfer.count())).toBe(1);
+    expect(await asManagerB(() => prisma.db.stockTransferLine.count())).toBe(1);
+    expect(await as(fx.owner, 'OWNER', 'ALL', fx.locA, () => prisma.db.stockTransfer.count())).toBe(1);
+    const data = { number: 2, fromLocationId: fx.locB, toLocationId: fx.locA, createdById: fx.managerB };
+    await expect(asManagerB(() => prisma.db.stockTransfer.create({ data }))).rejects.toBeInstanceOf(LocationScopeError);
+    await expect(asManagerB(() => prisma.db.stockTransfer.updateMany({ data: { note: 'x' } }))).rejects.toBeInstanceOf(LocationScopeError);
+    await expect(asManagerB(() => prisma.db.stockTransferLine.deleteMany({}))).rejects.toBeInstanceOf(LocationScopeError);
+    await asOwnerAll(() => prisma.db.stockTransfer.create({ data }));
+    expect(await prisma.system.stockTransfer.count()).toBe(2);
+  });
+
   it('owner with "all locations" sees everything; with one location only that one', async () => {
     expect(await asOwnerAll(() => prisma.db.job.count())).toBe(2);
     expect(await as(fx.owner, 'OWNER', 'ALL', fx.locB, () => prisma.db.job.findMany())).toMatchObject([{ id: fx.jobB }]);

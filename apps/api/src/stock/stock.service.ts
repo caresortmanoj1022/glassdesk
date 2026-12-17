@@ -45,6 +45,7 @@ interface Post {
   note?: string | null;
   jobId?: string | null;
   countId?: string | null;
+  transferId?: string | null;
   /** Cost of one unit for stock coming in; otherwise the current average cost is used. */
   unitCostCents?: number;
   /** Exact value to record (used to put back a job's parts at the value they left with). */
@@ -102,6 +103,7 @@ export class StockService {
           location: { select: { code: true } },
           job: { select: { id: true, number: true } },
           count: { select: { id: true, number: true } },
+          transfer: { select: { id: true, number: true, fromLocation: { select: { name: true } }, toLocation: { select: { name: true } } } },
         },
         orderBy: { createdAt: 'desc' },
         take: MOVEMENT_PAGE + 1,
@@ -127,12 +129,17 @@ export class StockService {
                 : 'Job reopened'
               : m.type === 'COUNT'
                 ? 'Stock count'
-                : (STOCK_REASONS[m.reason as StockReason]?.label ?? 'Adjustment'),
+                : m.type === 'TRANSFER' && m.transfer
+                  ? Number(m.quantity) < 0
+                    ? `Sent to ${m.transfer.toLocation.name}`
+                    : `Received from ${m.transfer.fromLocation.name}`
+                  : (STOCK_REASONS[m.reason as StockReason]?.label ?? 'Adjustment'),
           quantity: toQty(toMilli(m.quantity)),
           valueCents: m.valueCents,
           note: m.note,
           job: m.job,
           count: m.count,
+          transfer: m.transfer ? { id: m.transfer.id, number: m.transfer.number } : null,
           by: users.find((u) => u.id === m.createdById)?.name ?? null,
         }),
       ),
@@ -245,6 +252,27 @@ export class StockService {
     return { expectedMilli: onHand, movement };
   }
 
+  /**
+   * Move one part from one location to another: out at the sending location's cost, in at
+   * exactly that value, so the business's total stock value does not change. Refuses to send
+   * more than the sending location has. Returns the value moved.
+   */
+  async postTransfer(
+    tx: Tx,
+    p: { fromLocationId: string; fromName: string; toLocationId: string; itemId: string; code: string; quantityMilli: number; transferId: string; note: string },
+  ): Promise<number> {
+    // Both locks in a fixed order, so two transfers going opposite ways cannot deadlock.
+    for (const loc of [p.fromLocationId, p.toLocationId].sort()) await this.lock(tx, loc, p.itemId);
+    const { onHand } = await this.level(tx, p.fromLocationId, p.itemId);
+    if (p.quantityMilli > onHand) {
+      throw new BadRequestException(`Only ${toQty(Math.max(onHand, 0))} of ${p.code} in stock at ${p.fromName}. Count it first if that is wrong.`);
+    }
+    const base = { itemId: p.itemId, type: 'TRANSFER' as const, transferId: p.transferId, note: p.note };
+    const out = await this.post(tx, { ...base, locationId: p.fromLocationId, quantityMilli: -p.quantityMilli });
+    await this.post(tx, { ...base, locationId: p.toLocationId, quantityMilli: p.quantityMilli, valueCents: -out.valueCents });
+    return -out.valueCents;
+  }
+
   /** Raw SQL only for a transaction-scoped advisory lock: two movements for the same part and
    * location must not read the same on-hand figure. It touches no table, so needs no scoping. */
   private async lock(tx: Tx, locationId: string, itemId: string) {
@@ -286,6 +314,7 @@ export class StockService {
         note: p.note ?? null,
         jobId: p.jobId ?? null,
         countId: p.countId ?? null,
+        transferId: p.transferId ?? null,
         createdById: requireAuth().actingUserId ?? requireAuth().userId,
       },
     });

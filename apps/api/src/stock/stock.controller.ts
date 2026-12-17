@@ -11,6 +11,9 @@ import {
   type StockCountSummaryDto,
   stockListQuerySchema,
   stockSettingSchema,
+  stockTransferSchema,
+  type StockTransferDto,
+  type StockTransferInput,
   type StockAdjustmentInput,
   type StockItemDetailDto,
   type StockItemDto,
@@ -22,6 +25,7 @@ import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { StockCountsService } from './stock-counts.service';
+import { StockTransfersService } from './stock-transfers.service';
 import { StockService } from './stock.service';
 
 @Controller('stock')
@@ -96,10 +100,33 @@ export class StockCountsController {
   }
 }
 
+@Controller('stock/transfers')
+export class StockTransfersController {
+  constructor(private readonly transfers: StockTransfersService) {}
+
+  @RequirePermission('stock.read')
+  @Get()
+  list(): Promise<StockTransferDto[]> {
+    return this.transfers.list();
+  }
+
+  @RequirePermission('stock.read')
+  @Get(':id')
+  get(@Param('id', UuidPipe) id: string): Promise<StockTransferDto> {
+    return this.transfers.get(id);
+  }
+
+  @RequirePermission('stock.write')
+  @Post()
+  create(@Body(new ZodValidationPipe(stockTransferSchema)) body: StockTransferInput): Promise<StockTransferDto> {
+    return this.transfers.create(body);
+  }
+}
+
 @Module({
   imports: [AuditModule],
-  controllers: [StockController, StockCountsController],
-  providers: [StockService, StockCountsService],
+  controllers: [StockController, StockCountsController, StockTransfersController],
+  providers: [StockService, StockCountsService, StockTransfersService],
   exports: [StockService],
 })
 export class StockModule {}

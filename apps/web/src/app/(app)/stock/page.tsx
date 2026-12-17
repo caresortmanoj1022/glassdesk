@@ -1,7 +1,7 @@
 'use client';
 
 import { formatCents } from '@glassdesk/shared';
-import { ChevronRight, ClipboardList, Search, TriangleAlert } from 'lucide-react';
+import { ChevronRight, ClipboardList, Search, TriangleAlert, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { qty, useStockList } from '@/components/stock/use-stock';
@@ -31,11 +31,18 @@ export default function StockPage() {
         title="Stock"
         description="Parts with “Track stock for this part” ticked in the price list. Completing a job takes its parts out of stock."
         actions={
-          <Button asChild variant="secondary">
-            <Link href="/stock/counts">
-              <ClipboardList /> Stock counts
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant="secondary">
+              <Link href="/stock/transfers">
+                <Truck /> Transfers
+              </Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/stock/counts">
+                <ClipboardList /> Stock counts
+              </Link>
+            </Button>
+          </>
         }
       />
       <div className="mb-4 flex flex-col gap-3">

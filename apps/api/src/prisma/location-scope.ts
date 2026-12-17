@@ -33,6 +33,8 @@ type ScopeBasis = 'permitted' | 'active';
 type CreateRule =
   /** data[field] must be an allowed location id */
   | { kind: 'column'; field: string }
+  /** every data[field] must be an allowed location id (records that belong to two locations) */
+  | { kind: 'columns'; fields: string[] }
   /** the parent record (data[field] -> parent model) must be visible */
   | { kind: 'parent'; field: string; parent: Prisma.ModelName }
   /** only a user who can see all locations may create */
@@ -125,6 +127,20 @@ export const SCOPES: Partial<Record<Prisma.ModelName, ScopeDef>> = {
     basis: 'active',
     where: (ids) => ({ count: { locationId: inIds(ids) } }),
     create: { kind: 'parent', field: 'countId', parent: 'StockCount' },
+  },
+  // A transfer belongs to both locations: visible from either, created only by someone who can
+  // write to both (in practice the owner, or a manager of both, viewing all locations).
+  StockTransfer: {
+    basis: 'active',
+    where: (ids) => ({ OR: [{ fromLocationId: inIds(ids) }, { toLocationId: inIds(ids) }] }),
+    create: { kind: 'columns', fields: ['fromLocationId', 'toLocationId'] },
+    appendOnly: true,
+  },
+  StockTransferLine: {
+    basis: 'active',
+    where: (ids) => ({ transfer: { OR: [{ fromLocationId: inIds(ids) }, { toLocationId: inIds(ids) }] } }),
+    create: { kind: 'parent', field: 'transferId', parent: 'StockTransfer' },
+    appendOnly: true,
   },
 };
 
@@ -299,6 +315,9 @@ async function checkCreate(
       return;
     case 'column':
       assertLocationAllowed(ids, data[rule.field], model);
+      return;
+    case 'columns':
+      for (const field of rule.fields) assertLocationAllowed(ids, data[field], model);
       return;
     case 'parent': {
       if (ids === 'ALL') return;

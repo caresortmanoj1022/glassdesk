@@ -1,6 +1,6 @@
 'use client';
 
-import type { StockCountDto, StockCountSummaryDto, StockItemDetailDto, StockItemDto } from '@glassdesk/shared';
+import type { StockCountDto, StockCountSummaryDto, StockItemDetailDto, StockItemDto, StockTransferDto } from '@glassdesk/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -10,6 +10,8 @@ export const stockKeys = {
   item: (id: string) => ['stock', 'item', id] as const,
   counts: ['stock', 'counts'] as const,
   count: (id: string) => ['stock', 'counts', id] as const,
+  transfers: ['stock', 'transfers'] as const,
+  transfer: (id: string) => ['stock', 'transfers', id] as const,
 };
 
 export function useStockList(q: string, low: boolean) {
@@ -61,6 +63,26 @@ export function useStockCountMutation<TVars>(fn: (vars: TVars) => Promise<StockC
     mutationFn: fn,
     onSuccess: (count) => {
       qc.setQueryData(stockKeys.count(count.id), count);
+      return qc.invalidateQueries({ queryKey: stockKeys.all });
+    },
+  });
+}
+
+export function useStockTransfers() {
+  return useQuery({ queryKey: stockKeys.transfers, queryFn: () => api.get<StockTransferDto[]>('/stock/transfers') });
+}
+
+export function useStockTransfer(id: string) {
+  return useQuery({ queryKey: stockKeys.transfer(id), queryFn: () => api.get<StockTransferDto>(`/stock/transfers/${id}`) });
+}
+
+export function useCreateTransfer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { fromLocationId: string; toLocationId: string; lines: { itemId: string; quantity: string }[]; note?: string }) =>
+      api.post<StockTransferDto>('/stock/transfers', body),
+    onSuccess: (t) => {
+      qc.setQueryData(stockKeys.transfer(t.id), t);
       return qc.invalidateQueries({ queryKey: stockKeys.all });
     },
   });

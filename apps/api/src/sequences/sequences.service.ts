@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Tx } from '../prisma/types';
 
-export type SequenceKey = 'job' | 'invoice' | 'stock_count';
+export type SequenceKey = 'job' | 'invoice' | 'stock_count' | 'stock_transfer';
 
 /**
  * Gap-free, never-reused numbers. The UPDATE takes a row lock that is held until

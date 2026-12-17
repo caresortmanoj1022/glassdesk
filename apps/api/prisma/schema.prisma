@@ -66,6 +66,8 @@ model Location {
   stockMovements StockMovement[]
   stockSettings  StockSetting[]
   stockCounts    StockCount[]
+  transfersOut   StockTransfer[] @relation("StockTransferFrom")
+  transfersIn    StockTransfer[] @relation("StockTransferTo")
 
   @@map("locations")
 }
@@ -318,6 +320,7 @@ model CatalogItem {
   stockMovements  StockMovement[]
   stockSettings   StockSetting[]
   stockCountLines StockCountLine[]
+  stockTransfers  StockTransferLine[]
 
   @@map("catalog_items")
 }
@@ -608,6 +611,8 @@ enum StockMovementType {
   JOB
   /// Difference found by a stock count
   COUNT
+  /// Sent to another location (negative) or received from one (positive)
+  TRANSFER
 
   @@map("stock_movement_type")
 }
@@ -632,13 +637,49 @@ model StockMovement {
   job         Job?              @relation(fields: [jobId], references: [id])
   countId     String?           @map("count_id") @db.Uuid
   count       StockCount?       @relation(fields: [countId], references: [id])
+  transferId  String?           @map("transfer_id") @db.Uuid
+  transfer    StockTransfer?    @relation(fields: [transferId], references: [id])
   createdById String            @map("created_by_id") @db.Uuid
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([locationId, itemId, createdAt])
   @@index([jobId])
   @@index([countId])
+  @@index([transferId])
   @@map("stock_movements")
+}
+
+/// Parts moved from one location to another in one step. Never changed: a mistake is fixed by a transfer back.
+model StockTransfer {
+  id             String   @id @default(uuid()) @db.Uuid
+  number         Int      @unique
+  fromLocationId String   @map("from_location_id") @db.Uuid
+  fromLocation   Location @relation("StockTransferFrom", fields: [fromLocationId], references: [id])
+  toLocationId   String   @map("to_location_id") @db.Uuid
+  toLocation     Location @relation("StockTransferTo", fields: [toLocationId], references: [id])
+  note           String?
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lines     StockTransferLine[]
+  movements StockMovement[]
+
+  @@index([fromLocationId, createdAt])
+  @@index([toLocationId, createdAt])
+  @@map("stock_transfers")
+}
+
+model StockTransferLine {
+  transferId String        @map("transfer_id") @db.Uuid
+  transfer   StockTransfer @relation(fields: [transferId], references: [id])
+  itemId     String        @map("item_id") @db.Uuid
+  item       CatalogItem   @relation(fields: [itemId], references: [id])
+  quantity   Decimal       @db.Decimal(10, 3)
+  /// Value at cost of what was moved
+  valueCents Int           @map("value_cents")
+
+  @@id([transferId, itemId])
+  @@map("stock_transfer_lines")
 }
 
 enum StockCountStatus {

@@ -551,6 +551,7 @@ async function main(): Promise<void> {
       { key: 'job', nextValue: jobNumber + 1 },
       { key: 'invoice', nextValue: invoiceNumber + 1 },
       { key: 'stock_count', nextValue: 1 },
+      { key: 'stock_transfer', nextValue: 1 },
     ],
   });
 

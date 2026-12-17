@@ -19,7 +19,7 @@ export const STOCK_REASON_KEYS = Object.keys(STOCK_REASONS) as StockReason[];
 /** Reasons where the cost paid is asked for. Others in-movements use the current average cost. */
 export const STOCK_REASONS_WITH_COST: readonly StockReason[] = ['RECEIVED', 'OPENING'];
 
-export const STOCK_MOVEMENT_TYPE_LABELS = { ADJUSTMENT: 'Adjustment', JOB: 'Job', COUNT: 'Stock count' } as const;
+export const STOCK_MOVEMENT_TYPE_LABELS = { ADJUSTMENT: 'Adjustment', JOB: 'Job', COUNT: 'Stock count', TRANSFER: 'Transfer' } as const;
 export const STOCK_MOVEMENT_TYPES = Object.keys(STOCK_MOVEMENT_TYPE_LABELS) as StockMovementType[];
 export type StockMovementType = keyof typeof STOCK_MOVEMENT_TYPE_LABELS;
 
@@ -108,7 +108,7 @@ export interface StockMovementDto {
   locationCode: string;
   type: StockMovementType;
   reason: StockReason | null;
-  /** Reason label, or "Used on job" / "Job reopened". */
+  /** Reason label, or "Used on job", "Job reopened", "Stock count", "Sent to Leduc", "Received from Nisku". */
   label: string;
   quantity: number;
   valueCents: number;
@@ -116,6 +116,8 @@ export interface StockMovementDto {
   job: { id: string; number: number } | null;
   /** The stock count that found this difference. */
   count: { id: string; number: number } | null;
+  /** The transfer that moved this stock. */
+  transfer: { id: string; number: number } | null;
   by: string | null;
 }
 
@@ -198,4 +200,47 @@ export interface StockCountLineDto {
 
 export interface StockCountDto extends StockCountSummaryDto {
   lines: StockCountLineDto[];
+}
+
+// ───────── Transfers between locations
+
+export const stockTransferSchema = z
+  .object({
+    fromLocationId: uuid,
+    toLocationId: uuid,
+    lines: z
+      .array(z.object({ itemId: uuid, quantity: milli({ signed: false, allowZero: false }) }))
+      .min(1, 'Add at least one part')
+      .max(100),
+    note: optionalText(500),
+  })
+  .superRefine((v, ctx) => {
+    if (v.fromLocationId === v.toLocationId) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['toLocationId'], message: 'Choose two different locations' });
+    }
+    if (new Set(v.lines.map((l) => l.itemId)).size !== v.lines.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['lines'], message: 'A part is listed twice' });
+    }
+  });
+export type StockTransferInput = z.infer<typeof stockTransferSchema>;
+
+export interface StockTransferLineDto {
+  itemId: string;
+  code: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  valueCents: number;
+}
+
+export interface StockTransferDto {
+  id: string;
+  number: number;
+  from: { id: string; code: string; name: string };
+  to: { id: string; code: string; name: string };
+  note: string | null;
+  createdAt: string;
+  createdBy: string | null;
+  valueCents: number;
+  lines: StockTransferLineDto[];
 }
