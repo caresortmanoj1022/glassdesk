@@ -106,6 +106,11 @@ export default function StockItemPage() {
                       Job #{m.job.number}
                     </Link>
                   )}
+                  {m.count && (
+                    <Link href={`/stock/counts/${m.count.id}`} className="text-sm text-primary hover:underline">
+                      Count #{m.count.number}
+                    </Link>
+                  )}
                   {several && <Badge>{m.locationCode}</Badge>}
                 </span>
                 <span className="block text-sm text-muted">

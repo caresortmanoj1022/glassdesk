@@ -87,7 +87,9 @@ Material from the client:
 - [x] Low-stock level per part and location
 - [x] Completing a job uses up the parts on it; reopening the job puts them back
 - [ ] Transfers between locations
-- [ ] Stock counts (count the shelf, the app posts the differences)
+- [x] Stock counts: start a count per location, enter shelf quantities (saved part by part, iPad friendly), post the differences to the ledger; uncounted parts are left alone; one open count per location; cancel keeps the record
+- [ ] Client to confirm: only managers and the owner enter and post counts (technicians can view); stock found with no cost history is valued at the last known cost, or $0 for a part never received
+- [ ] Printable count sheet, for counting on paper first (if they want it)
 - [ ] Client to confirm: average cost for stock value; jobs may be completed with no stock (level goes below zero and shows as low); technicians see stock but cannot adjust it
 - [ ] Opening stock count (today, part numbers only exist as free text in job notes)
 
