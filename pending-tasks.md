@@ -108,7 +108,8 @@ Material from the client:
 - [ ] Import about 1,850 historical jobs and customers from CSV, keeping their numbers
 - [ ] Pull part numbers out of free-text job notes
 - [ ] Reports: sales, unpaid invoices, stock value, by location
-- [ ] Activity log search and filters, restore screen, CSV export
+- [x] CSV export of customers, jobs and payments (Reports page; owner and managers; jobs and payments follow the location menu and an optional date range)
+- [ ] Activity log search and filters, restore screen
 
 ## Milestone 10: Launch (week 15)
 - [ ] Client testing and fixes
