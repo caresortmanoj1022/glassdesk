@@ -18,10 +18,12 @@ Answers to section 7 of the development plan:
 - [ ] Q1b What "location wise" means in QuickBooks: one company file with Location tracking (needs QBO Plus or Advanced), or a separate company file per location. Decides whether the connection is stored per business or per location.
 - [ ] Q3 Payment methods, and whether they want card payments inside the app.
 - [ ] Q4 / Q5 How many locations, when the next one opens, and whether glass moves between them.
-- [ ] Q6 / Q7 Where stock is tracked today, how they order glass, and from which suppliers.
+- [x] Q6 (part) Stock today: not tracked. The Urable recording (docs/Urable.mp4, not in git) shows an empty Inventory; part numbers live in job notes ("DW2273 Canam") or job titles. Answered 17 Dec 2026: they want stock tracking in the future.
+- [ ] Q7 How they order glass, and from which suppliers (needed for milestone 7).
 - [ ] Q8 Over-the-counter glass sales. Decides whether an invoice can exist without a job.
 - [ ] Q9 / Q10 Statements, payment terms, and any other fields needed on dealer invoices.
-- [ ] Q11 Insurance claims and split billing. Big change to invoices if yes.
+- [x] Q11 Insurance jobs: answered 17 Dec 2026, yes, they do insurance jobs (TD Insurance is a payer in the Urable recording). This was out of scope in the plan; it changes invoices and payments.
+- [ ] Q11b How insurance jobs are billed (see "Insurance jobs" below) before anything is built.
 - [ ] Q12 Text or email reminders. Not in the 15-week plan.
 - [ ] Q13 One login per technician, or one shared iPad login. The PIN switching is built; confirm it.
 - [ ] Q14 / Q15 Subscription renewal date and go-live deadline.
@@ -116,3 +118,11 @@ Material from the client:
 - Raw SQL (`$queryRaw`) is not location-scoped. Only sequences and health use it.
 - One-to-one relations to a location-scoped table can't be filtered when included; the parent record is filtered instead.
 - The login rate limit is per IP, so the whole shop may share one IP. 10 per minute is fine for normal use; raise `LOGIN_RATE_LIMIT` if needed.
+
+## Insurance jobs (new scope, 17 Dec 2026), waiting on details
+- [ ] Who pays: the insurer pays everything, or the customer pays a deductible and the insurer the rest?
+- [ ] Does the insurer get its own invoice, or one invoice showing both shares?
+- [ ] What must be recorded: insurer, claim number, policy number, adjuster, date of loss, deductible amount?
+- [ ] Does a claims company or portal sit between them and the insurer, and must invoices follow its format?
+- [ ] How the insurer pays (cheque, EFT), one claim at a time or many together, and what happens when it pays less than invoiced
+- [ ] Impact on the 15-week plan and price to be agreed with the client
