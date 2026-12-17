@@ -72,6 +72,20 @@ describe('users and locations administration', () => {
     expect((await c.get('/locations')).body).toHaveLength(3);
   });
 
+  it('locations keep opening hours for the calendar, shared through the session', async () => {
+    const c = await loginAs(app, EMAILS.owner);
+    expect((await c.get('/locations')).body[0]).toMatchObject({ opensAt: '08:30', closesAt: '17:00', openDays: [0, 1, 2, 3, 4, 5, 6] });
+    const res = await c.patch(`/locations/${fx.locA}`, { opensAt: '09:00', openDays: [6, 1, 2, 2] });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ opensAt: '09:00', closesAt: '17:00', openDays: [1, 2, 6] });
+    expect((await c.patch(`/locations/${fx.locA}`, { closesAt: '08:00' })).status).toBe(400);
+    expect((await c.patch(`/locations/${fx.locA}`, { opensAt: '9am' })).status).toBe(400);
+    expect((await c.patch(`/locations/${fx.locA}`, { openDays: [] })).status).toBe(400);
+    expect((await c.patch(`/locations/${fx.locA}`, { name: 'Alpha 2' })).body).toMatchObject({ opensAt: '09:00', openDays: [1, 2, 6] });
+    const me = (await c.get('/auth/me')).body;
+    expect(me.locations.find((l: { id: string }) => l.id === fx.locA)).toMatchObject({ opensAt: '09:00', closesAt: '17:00', openDays: [1, 2, 6] });
+  });
+
   it('business settings: everyone reads, only the owner writes', async () => {
     const tech = await loginAs(app, EMAILS.techA);
     expect((await tech.get('/settings/business')).status).toBe(200);

@@ -136,7 +136,7 @@ export class AuthService {
           ...(auth.permittedLocationIds === 'ALL' ? {} : { id: { in: [...auth.permittedLocationIds] } }),
         },
         orderBy: { name: 'asc' },
-        select: { id: true, code: true, name: true, timezone: true },
+        select: { id: true, code: true, name: true, timezone: true, opensAt: true, closesAt: true, openDays: true },
       }),
     ]);
     return {

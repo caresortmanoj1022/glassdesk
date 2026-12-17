@@ -42,6 +42,10 @@ export interface LocationSummary {
   code: string;
   name: string;
   timezone: string;
+  /** Opening hours, "HH:MM", and days open (0 = Sunday). */
+  opensAt: string;
+  closesAt: string;
+  openDays: number[];
 }
 
 export interface MeResponse {

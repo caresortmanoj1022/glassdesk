@@ -49,6 +49,11 @@ model Location {
   postalCode       String?   @map("postal_code")
   defaultTaxRateId String    @map("default_tax_rate_id") @db.Uuid
   defaultTaxRate   TaxRate   @relation(fields: [defaultTaxRateId], references: [id])
+  /// Opening hours shown on the calendar, "HH:MM" in the location's time zone
+  opensAt          String    @default("08:30") @map("opens_at")
+  closesAt         String    @default("17:00") @map("closes_at")
+  /// Days open, 0 = Sunday … 6 = Saturday
+  openDays         Int[]     @default([0, 1, 2, 3, 4, 5, 6]) @map("open_days")
   isActive         Boolean   @default(true) @map("is_active")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)

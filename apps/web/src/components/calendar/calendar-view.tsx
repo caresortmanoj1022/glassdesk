@@ -64,6 +64,21 @@ export function CalendarView({ me }: { me: MeResponse }) {
   const showLocation = !active && me.locations.length > 1;
   const locationCode = useMemo(() => new Map(me.locations.map((l) => [l.id, l.code])), [me.locations]);
   const colors = useMemo(() => colorMap((staff.data ?? []).map((s) => s.id)), [staff.data]);
+  // Opening hours of the location being viewed, or of every location when viewing all.
+  const hours = useMemo(() => {
+    const shops = active ? [active] : me.locations;
+    const opens = shops.map((l) => l.opensAt).sort()[0] ?? '08:00';
+    const closes = shops.map((l) => l.closesAt).sort().at(-1) ?? '17:00';
+    const hour = (t: string, add: number) => Math.min(24, Math.max(0, Number(t.slice(0, 2)) + add));
+    const pad = (h: number) => `${String(h).padStart(2, '0')}:00:00`;
+    return {
+      business: shops.map((l) => ({ daysOfWeek: l.openDays, startTime: l.opensAt, endTime: l.closesAt })),
+      // At least 7 am to 7 pm, so a job booked a little outside the hours is still on screen.
+      slotMin: pad(Math.min(7, hour(opens, -1))),
+      slotMax: pad(Math.max(19, hour(closes, closes.endsWith(':00') ? 1 : 2))),
+      scroll: `${opens}:00`,
+    };
+  }, [active, me.locations]);
 
   useEffect(() => {
     if (!toast) return;
@@ -275,14 +290,14 @@ export function CalendarView({ me }: { me: MeResponse }) {
           timeZone={timeZone}
           headerToolbar={false}
           height="auto"
-          firstDay={0}
+          firstDay={1}
           allDaySlot={false}
-          slotMinTime="07:00:00"
-          slotMaxTime="19:00:00"
-          scrollTime="08:00:00"
+          slotMinTime={hours.slotMin}
+          slotMaxTime={hours.slotMax}
+          scrollTime={hours.scroll}
           slotDuration="00:30:00"
           snapDuration="00:15:00"
-          businessHours={{ daysOfWeek: [1, 2, 3, 4, 5, 6], startTime: '08:00', endTime: '17:00' }}
+          businessHours={hours.business}
           nowIndicator
           expandRows
           dayMaxEvents={3}

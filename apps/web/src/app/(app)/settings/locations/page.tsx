@@ -1,6 +1,6 @@
 'use client';
 
-import { locationCreateSchema, type LocationDto } from '@glassdesk/shared';
+import { locationCreateSchema, WEEKDAY_LABELS, type LocationDto } from '@glassdesk/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -21,9 +21,38 @@ type FormState = {
   province: string;
   postalCode: string;
   timezone: string;
+  opensAt: string;
+  closesAt: string;
+  openDays: number[];
 };
 
-const empty: FormState = { code: '', name: '', phone: '', email: '', addressLine1: '', city: '', province: 'AB', postalCode: '', timezone: 'America/Edmonton' };
+const empty: FormState = {
+  code: '',
+  name: '',
+  phone: '',
+  email: '',
+  addressLine1: '',
+  city: '',
+  province: 'AB',
+  postalCode: '',
+  timezone: 'America/Edmonton',
+  opensAt: '08:30',
+  closesAt: '17:00',
+  openDays: [0, 1, 2, 3, 4, 5, 6],
+};
+/** Monday first, the way the calendar shows the week. */
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+
+/** "17:00" → "5:00 PM" */
+function clock(t: string) {
+  const [h, m] = t.split(':').map(Number) as [number, number];
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+function openingSummary(l: LocationDto) {
+  const days = l.openDays.length === 7 ? 'Every day' : WEEK.filter((d) => l.openDays.includes(d)).map((d) => WEEKDAY_LABELS[d]).join(', ');
+  return `${days}, ${clock(l.opensAt)} to ${clock(l.closesAt)}`;
+}
 
 function LocationForm({ initial, taxRateId, onDone }: { initial?: LocationDto; taxRateId: string; onDone: () => void }) {
   const qc = useQueryClient();
@@ -39,6 +68,9 @@ function LocationForm({ initial, taxRateId, onDone }: { initial?: LocationDto; t
           province: initial.province,
           postalCode: initial.postalCode ?? '',
           timezone: initial.timezone,
+          opensAt: initial.opensAt,
+          closesAt: initial.closesAt,
+          openDays: initial.openDays,
         }
       : empty,
   );
@@ -102,6 +134,38 @@ function LocationForm({ initial, taxRateId, onDone }: { initial?: LocationDto; t
       <Field label="Time zone" htmlFor="timezone">
         <Input id="timezone" value={f.timezone} onChange={set('timezone')} />
       </Field>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-sm font-medium">Opening hours</legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Opens" htmlFor="opensAt">
+            <Input id="opensAt" type="time" step={900} value={f.opensAt} onChange={set('opensAt')} />
+          </Field>
+          <Field label="Closes" htmlFor="closesAt">
+            <Input id="closesAt" type="time" step={900} value={f.closesAt} onChange={set('closesAt')} />
+          </Field>
+        </div>
+        <div role="group" aria-label="Days open" className="flex flex-wrap gap-2">
+          {WEEK.map((d) => {
+            const on = f.openDays.includes(d);
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setF({ ...f, openDays: on ? f.openDays.filter((x) => x !== d) : [...f.openDays, d] })}
+                className={
+                  on
+                    ? 'h-11 min-w-14 rounded-lg border border-primary bg-primary-soft px-3 text-sm font-medium text-primary'
+                    : 'h-11 min-w-14 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-muted'
+                }
+              >
+                {WEEKDAY_LABELS[d]}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-sm text-muted">Shown on the calendar. Jobs can still be booked outside these hours.</p>
+      </fieldset>
       <Button type="submit" disabled={save.isPending}>
         {save.isPending ? 'Saving…' : 'Save location'}
       </Button>
@@ -151,6 +215,9 @@ export default function LocationsPage() {
               </div>
               <p className="text-sm text-muted">
                 {[l.addressLine1, l.city, l.province, l.postalCode].filter(Boolean).join(', ') || 'No address'} · {l.timezone}
+              </p>
+              <p className="text-sm text-muted" data-testid="location-hours">
+                Open: {openingSummary(l)}
               </p>
             </div>
             {canManage && (

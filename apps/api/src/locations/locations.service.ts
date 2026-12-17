@@ -13,6 +13,11 @@ export function toLocationDto(l: Location): LocationDto {
   };
 }
 
+/** "HH:MM" strings compare correctly as text. */
+function assertHours(opensAt: string, closesAt: string) {
+  if (closesAt <= opensAt) throw new BadRequestException('Closing time must be after opening time');
+}
+
 @Injectable()
 export class LocationsService {
   constructor(
@@ -39,6 +44,7 @@ export class LocationsService {
   async create(input: LocationCreateInput): Promise<LocationDto> {
     return this.prisma.db.$transaction(async (tx) => {
       await this.assertTaxRate(tx, input.defaultTaxRateId);
+      assertHours(input.opensAt, input.closesAt);
       const row = await tx.location.create({ data: input });
       await this.audit.record(tx, { entityType: 'Location', entityId: row.id, action: 'create', after: row, locationId: row.id });
       return toLocationDto(row);
@@ -50,6 +56,7 @@ export class LocationsService {
       const before = await tx.location.findFirst({ where: { id, deletedAt: null } });
       if (!before) throw new NotFoundException('Location not found');
       if (input.defaultTaxRateId) await this.assertTaxRate(tx, input.defaultTaxRateId);
+      assertHours(input.opensAt ?? before.opensAt, input.closesAt ?? before.closesAt);
       const row = await tx.location.update({ where: { id }, data: input });
       await this.audit.record(tx, { entityType: 'Location', entityId: id, action: 'update', before, after: row, locationId: id });
       return toLocationDto(row);
