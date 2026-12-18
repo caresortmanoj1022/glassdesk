@@ -18,3 +18,4 @@ export * from './schemas/payment';
 export * from './schemas/statement';
 export * from './schemas/stock';
 export * from './schemas/export';
+export * from './schemas/report';

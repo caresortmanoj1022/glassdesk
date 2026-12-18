@@ -13,6 +13,7 @@ import { InvoicesModule } from './invoices/invoices.controller';
 import { JobsModule } from './jobs/jobs.controller';
 import { PaymentsModule } from './payments/payments.controller';
 import { ExportsModule } from './exports/exports.controller';
+import { ReportsModule } from './reports/reports.controller';
 import { StatementsModule } from './statements/statements.controller';
 import { StockModule } from './stock/stock.controller';
 import { HealthModule } from './health/health.controller';
@@ -44,6 +45,7 @@ import { UsersModule } from './users/users.module';
     PaymentsModule,
     StatementsModule,
     ExportsModule,
+    ReportsModule,
     StockModule,
     HealthModule,
   ],
