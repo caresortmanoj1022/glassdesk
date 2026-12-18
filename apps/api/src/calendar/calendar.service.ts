@@ -11,6 +11,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
+import { assertWithinOpeningHours } from '../locations/opening-hours';
 import { PrismaService } from '../prisma/prisma.service';
 
 const eventInclude = {
@@ -119,6 +120,10 @@ export class CalendarService {
         });
         if (!assignee) throw new BadRequestException('That person does not work at this job\'s location');
       }
+      await assertWithinOpeningHours(tx, before.locationId, input.scheduledStart, input.scheduledEnd, {
+        start: before.scheduledStart,
+        end: before.scheduledEnd,
+      });
       const job = await tx.job.update({
         where: { id },
         data: {

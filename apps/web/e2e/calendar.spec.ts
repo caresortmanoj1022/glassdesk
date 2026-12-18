@@ -45,22 +45,46 @@ test('technician filter narrows the calendar', async ({ page }) => {
   await expect(page.getByTestId('calendar-event').first()).toBeVisible();
 });
 
-test('tapping an empty slot starts a new job at that time', async ({ page }) => {
-  await login(page, 'manager.nisku@example.com');
-  await page.goto('/calendar');
-  await page.getByRole('tab', { name: 'Day' }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  // 6 pm is after the seeded appointments, so the slot is empty.
-  const slot = page.locator('td.fc-timegrid-slot-lane[data-time="18:00:00"]');
+/** Taps the top of a half-hour slot (times snap to 15 minutes). */
+async function tapSlot(page: Page, time: string) {
+  const slot = page.locator(`td.fc-timegrid-slot-lane[data-time="${time}:00"]`);
   await slot.scrollIntoViewIfNeeded();
   const box = (await slot.boundingBox())!;
-  // Times snap to 15 minutes, so aim at the top of the half-hour slot.
   await page.mouse.move(box.x + box.width / 2, box.y + 3);
   await page.mouse.down();
   await page.mouse.up();
+}
 
-  await expect(page).toHaveURL(/\/jobs\/new\?.*start=18%3A00.*end=19%3A00/);
-  await expect(page.getByLabel('Start')).toHaveValue('18:00');
-  await expect(page.getByLabel('End')).toHaveValue('19:00');
+test('tapping an empty slot starts a new job at that time, but not when the shop is closed', async ({ page }) => {
+  await login(page, 'manager.nisku@example.com');
+  await page.goto('/calendar');
+  await page.getByRole('tab', { name: 'Day' }).click();
+  // Tomorrow has no seeded appointments, so the afternoon is empty.
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+
+  // 6 pm is after closing (grey): nothing happens.
+  await tapSlot(page, '18:00');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/calendar$/);
+
+  // 4:30 pm books up to closing time, not a full hour past it.
+  await tapSlot(page, '16:30');
+  await expect(page).toHaveURL(/\/jobs\/new\?.*start=16%3A30.*end=17%3A00/);
+  await page.goBack();
+
+  await page.getByRole('tab', { name: 'Day' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await tapSlot(page, '15:00');
+  await expect(page).toHaveURL(/\/jobs\/new\?.*start=15%3A00.*end=16%3A00/);
+  await expect(page.getByLabel('Start')).toHaveValue('15:00');
+  await expect(page.getByLabel('End')).toHaveValue('16:00');
   await expect(page.getByLabel('Date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+
+  // Typing a time outside the hours in the form is refused before saving.
+  await page.getByLabel('Find customer').fill('Aspen');
+  await page.getByTestId('customer-option').filter({ hasText: 'Aspen' }).first().click();
+  await page.getByLabel('Start').fill('07:00');
+  await page.getByLabel('End').fill('08:00');
+  await page.getByRole('button', { name: 'Create job' }).click();
+  await expect(page.getByText(/outside Nisku's opening hours/)).toBeVisible();
 });

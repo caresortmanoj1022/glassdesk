@@ -70,6 +70,8 @@ Material from the client:
 - [ ] Try drag and drop on a real iPad (long-press, then drag).
 - [x] Book a new job by tapping an empty slot (Day and Week views; Month opens the day)
 - [ ] Decide whether technicians may reschedule (today anyone with `jobs.write` can, technicians included)
+- [x] Bookings outside a shop's opening hours are blocked (calendar taps and drags, the job form and the API). Older bookings outside the hours stay and can still be edited.
+- [ ] Client to confirm the real opening hours and open days for each shop (demo data says every day, 8:30 AM to 5:00 PM)
 
 ## Milestone 5: Invoices and payments (weeks 7–8)
 - [x] Create an invoice from a completed job as a snapshot, with gap-free invoice numbers and void (with a reason) instead of delete

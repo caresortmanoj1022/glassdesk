@@ -77,6 +77,7 @@ export function CalendarView({ me }: { me: MeResponse }) {
       slotMin: pad(Math.min(7, hour(opens, -1))),
       slotMax: pad(Math.max(19, hour(closes, closes.endsWith(':00') ? 1 : 2))),
       scroll: `${opens}:00`,
+      latestClose: closes,
     };
   }, [active, me.locations]);
 
@@ -154,7 +155,13 @@ export function CalendarView({ me }: { me: MeResponse }) {
     // The calendar runs in the location's time zone, so keep the wall-clock time it shows.
     const start = DateTime.fromISO(arg.startStr, { setZone: true });
     let end = DateTime.fromISO(arg.endStr, { setZone: true });
-    if (end.diff(start, 'minutes').minutes <= 30) end = start.plus({ hours: 1 });
+    // A single tap books an hour, cut short at closing time.
+    if (end.diff(start, 'minutes').minutes <= 30) {
+      const [h, m] = (active?.closesAt ?? hours.latestClose).split(':').map(Number) as [number, number];
+      const closing = start.set({ hour: h, minute: m, second: 0, millisecond: 0 });
+      const hour = start.plus({ hours: 1 });
+      end = hour <= closing ? hour : closing > end ? closing : end;
+    }
     const q = new URLSearchParams({ date: start.toISODate()!, start: start.toFormat('HH:mm'), end: end.toFormat('HH:mm') });
     if (filter !== 'all' && filter !== 'unassigned') q.set('tech', filter);
     router.push(`/jobs/new?${q.toString()}`);
@@ -298,6 +305,9 @@ export function CalendarView({ me }: { me: MeResponse }) {
           slotDuration="00:30:00"
           snapDuration="00:15:00"
           businessHours={hours.business}
+          // Closed (grey) time can't be booked: the API refuses it too, per location.
+          selectConstraint="businessHours"
+          eventConstraint="businessHours"
           nowIndicator
           expandRows
           dayMaxEvents={3}

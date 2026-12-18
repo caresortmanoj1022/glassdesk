@@ -124,3 +124,50 @@ describe('calendar', () => {
     expect(res.body.map((u: { id: string }) => u.id).sort()).toEqual([fx.managerA, fx.techA].sort());
   });
 });
+
+describe('opening hours', () => {
+  // Alpha opens Mon–Fri, 8:30 to 5. 10 Dec 2026 is a Thursday; Edmonton is UTC−7.
+  const local = (day: string, time: string) => new Date(`${day}T${time}:00-07:00`).toISOString();
+  beforeEach(async () => {
+    await prisma.system.location.update({ where: { id: fx.locA }, data: { opensAt: '08:30', closesAt: '17:00', openDays: [1, 2, 3, 4, 5] } });
+  });
+
+  it('will not move an appointment outside them', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    let res = await c.patch(`/calendar/events/${fx.jobA}`, { scheduledStart: local('2026-12-10', '07:00'), scheduledEnd: local('2026-12-10', '08:00') });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("That time is outside Alpha's opening hours (Mon, Tue, Wed, Thu, Fri, 8:30 AM to 5:00 PM). Pick a time when the shop is open.");
+    res = await c.patch(`/calendar/events/${fx.jobA}`, { scheduledStart: local('2026-12-12', '10:00'), scheduledEnd: local('2026-12-12', '11:00') }); // Saturday
+    expect(res.status).toBe(400);
+    res = await c.patch(`/calendar/events/${fx.jobA}`, { scheduledStart: local('2026-12-10', '15:30'), scheduledEnd: local('2026-12-10', '17:30') });
+    expect(res.status).toBe(400);
+    res = await c.patch(`/calendar/events/${fx.jobA}`, { scheduledStart: local('2026-12-10', '15:00'), scheduledEnd: local('2026-12-10', '17:00') });
+    expect(res.status).toBe(200);
+  });
+
+  it('still lets an older booking outside the hours be reassigned or adjusted on its other end', async () => {
+    await prisma.system.job.update({
+      where: { id: fx.jobA },
+      data: { scheduledStart: new Date(local('2026-12-10', '16:00')), scheduledEnd: new Date(local('2026-12-10', '18:00')) },
+    });
+    const c = await loginAs(app, EMAILS.managerA);
+    const same = { scheduledStart: local('2026-12-10', '16:00'), scheduledEnd: local('2026-12-10', '18:00') };
+    expect((await c.patch(`/calendar/events/${fx.jobA}`, { ...same, assignedUserId: fx.managerA })).status).toBe(200);
+    expect((await c.patch(`/calendar/events/${fx.jobA}`, { ...same, scheduledStart: local('2026-12-10', '15:00') })).status).toBe(200);
+    expect((await c.patch(`/jobs/${fx.jobA}`, { poNumber: 'PO-77' })).status).toBe(200);
+  });
+
+  it('applies to booking and editing a job too', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    const book = (start: string, end: string) =>
+      c.post('/jobs', { customerId: fx.customer, status: 'SCHEDULED', scheduledStart: local('2026-12-11', start), scheduledEnd: local('2026-12-11', end) });
+    let res = await book('06:00', '07:00');
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain("outside Alpha's opening hours");
+    res = await book('09:00', '10:00');
+    expect(res.status).toBe(201);
+    const id = res.body.id;
+    expect((await c.patch(`/jobs/${id}`, { scheduledStart: local('2026-12-11', '16:30'), scheduledEnd: local('2026-12-11', '18:00') })).status).toBe(400);
+    expect((await c.patch(`/jobs/${id}`, { scheduledStart: local('2026-12-11', '16:00'), scheduledEnd: local('2026-12-11', '17:00') })).status).toBe(200);
+  });
+});

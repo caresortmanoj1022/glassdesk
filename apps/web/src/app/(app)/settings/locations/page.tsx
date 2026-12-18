@@ -1,6 +1,6 @@
 'use client';
 
-import { locationCreateSchema, WEEKDAY_LABELS, type LocationDto } from '@glassdesk/shared';
+import { locationCreateSchema, openingSummary, WEEKDAY_LABELS, type LocationDto } from '@glassdesk/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -42,17 +42,6 @@ const empty: FormState = {
 };
 /** Monday first, the way the calendar shows the week. */
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
-
-/** "17:00" → "5:00 PM" */
-function clock(t: string) {
-  const [h, m] = t.split(':').map(Number) as [number, number];
-  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
-function openingSummary(l: LocationDto) {
-  const days = l.openDays.length === 7 ? 'Every day' : WEEK.filter((d) => l.openDays.includes(d)).map((d) => WEEKDAY_LABELS[d]).join(', ');
-  return `${days}, ${clock(l.opensAt)} to ${clock(l.closesAt)}`;
-}
 
 function LocationForm({ initial, taxRateId, onDone }: { initial?: LocationDto; taxRateId: string; onDone: () => void }) {
   const qc = useQueryClient();

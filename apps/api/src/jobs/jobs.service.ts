@@ -25,6 +25,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
+import { assertWithinOpeningHours } from '../locations/opening-hours';
 import { PrismaService } from '../prisma/prisma.service';
 import { StockService } from '../stock/stock.service';
 import type { Tx } from '../prisma/types';
@@ -195,6 +196,7 @@ export class JobsService {
       const customer = await this.loadCustomer(tx, input.customerId);
       if (input.vehicleId) await this.checkVehicle(tx, input.customerId, input.vehicleId);
       if (input.assignedUserId) await this.checkAssignee(tx, input.assignedUserId, locationId);
+      await assertWithinOpeningHours(tx, locationId, input.scheduledStart ?? null, input.scheduledEnd ?? null);
       const pricing = await this.pricing(tx, locationId, input.priceTierId ?? customer.priceTierId, customer.taxExempt);
       const lines = await this.buildLines(tx, input.lines ?? [], pricing);
       const totals = sumLines(lines);
@@ -250,6 +252,7 @@ export class JobsService {
       if (!start && before.status === 'SCHEDULED') {
         throw new BadRequestException('A scheduled job needs a date and time. Move it back to a quote to clear the schedule.');
       }
+      await assertWithinOpeningHours(tx, before.locationId, start, end, { start: before.scheduledStart, end: before.scheduledEnd });
 
       const tierChanged = input.priceTierId !== undefined || customerId !== before.customerId;
       const tierId = input.priceTierId !== undefined ? input.priceTierId : tierChanged ? customer.priceTierId : before.priceTierId;

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  bookingOutsideHours,
   calculateLine,
   formatCents,
   ITEM_KIND_LABELS,
@@ -325,6 +326,16 @@ export function JobEditor({
       scheduledStart = DateTime.fromISO(`${f.date}T${f.start}`, { zone }).toUTC().toISO();
       scheduledEnd = DateTime.fromISO(`${f.date}T${f.end}`, { zone }).toUTC().toISO();
       if (!scheduledStart || !scheduledEnd || scheduledEnd <= scheduledStart) return setError('The end time must be after the start time');
+      // Same rule as the API: only a start or end that changed must fall inside the shop's hours.
+      const shop = me.locations.find((l) => l.id === (f.locationId || job?.locationId));
+      const was = (iso: string | null | undefined) => (iso ? Date.parse(iso) : null);
+      if (shop) {
+        const problem = bookingOutsideHours(shop, new Date(scheduledStart), new Date(scheduledEnd), {
+          start: Date.parse(scheduledStart) !== was(job?.scheduledStart),
+          end: Date.parse(scheduledEnd) !== was(job?.scheduledEnd),
+        });
+        if (problem) return setError(problem);
+      }
     }
     const lines = [];
     for (const [i, l] of f.lines.entries()) {

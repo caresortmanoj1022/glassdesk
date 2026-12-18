@@ -3,6 +3,7 @@ export * from './enums';
 export * from './permissions';
 export * from './money';
 export * from './tax';
+export * from './hours';
 export * from './schemas/common';
 export * from './schemas/auth';
 export * from './schemas/location';
