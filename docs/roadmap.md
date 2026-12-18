@@ -13,7 +13,7 @@ Phases follow the brief's ten modules. Milestone numbers and weeks are from the 
 | 7 | Inventory | 6 Stock | 9–10 | Built: ledger, adjustments, low stock, jobs use parts, stock counts, transfers (client wants stock in use later) |
 | 8 | Purchasing | 7 Ordering | 11 | Not started |
 | 9 | QuickBooks Online sync | 8 QuickBooks | 12–13 | Not started |
-| 10 | Activity log UI, restore, CSV export, reports, data migration | 9 Data transfer & reports | 14 | Started: CSV export of customers, jobs, payments |
+| 10 | Activity log UI, restore, CSV export, reports, data migration | 9 Data transfer & reports | 14 | Started: CSV export, reports (sales, unpaid, stock value) |
 | — | Client testing, parallel run, go-live | 10 Launch | 15 | — |
 
 ## Phase 1: Auth, locations, users, roles

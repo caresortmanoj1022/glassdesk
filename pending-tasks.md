@@ -107,7 +107,7 @@ Material from the client:
 ## Milestone 9: Data transfer and reports (week 14)
 - [ ] Import about 1,850 historical jobs and customers from CSV, keeping their numbers
 - [ ] Pull part numbers out of free-text job notes
-- [ ] Reports: sales, unpaid invoices, stock value, by location
+- [x] Reports: sales (by invoice date), unpaid invoices (aged by days past due), stock value (at average cost), by location
 - [x] CSV export of customers, jobs and payments (Reports page; owner and managers; jobs and payments follow the location menu and an optional date range)
 - [ ] Activity log search and filters, restore screen
 
