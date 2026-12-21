@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DateTime } from 'luxon';
 
 const HEADERS = { 'x-glassdesk-client': 'web' };
 
@@ -11,13 +12,23 @@ async function login(page: Page, email: string) {
 }
 
 test('technician on the shared iPad starts and completes a job from Today', async ({ browser }) => {
-  // A manager books a job for Tara later today, through the API with the manager's session.
+  // A manager books a job for Tara through the API with the manager's session: today if Nisku is
+  // open today, otherwise on its next open day (bookings outside opening hours are refused).
   const office = await browser.newPage();
   await login(office, 'manager.nisku@example.com');
+  const nisku = ((await (await office.request.get('/api/locations')).json()) as {
+    code: string;
+    timezone: string;
+    opensAt: string;
+    openDays: number[];
+  }[]).find((l) => l.code === 'NIS')!;
+  const today = DateTime.now().setZone(nisku.timezone).startOf('day');
+  const daysAhead = [0, 1, 2, 3, 4, 5, 6].find((n) => nisku.openDays.includes(today.plus({ days: n }).weekday % 7))!;
+  const [h, m] = nisku.opensAt.split(':').map(Number);
+  const start = today.plus({ days: daysAhead }).set({ hour: h! + 1, minute: m! }).toJSDate();
   const staff = (await (await office.request.get('/api/calendar/staff')).json()) as { id: string; name: string }[];
   const tara = staff.find((s) => s.name === 'Tara Technician')!;
   const customers = (await (await office.request.get('/api/customers?q=Aspen')).json()) as { items: { id: string }[] };
-  const start = new Date(Date.now() + 5 * 60_000);
   const po = `PO-TODAY-${Date.now()}`;
   const created = await office.request.post('/api/jobs', {
     headers: HEADERS,
@@ -44,6 +55,7 @@ test('technician on the shared iPad starts and completes a job from Today', asyn
 
   await page.goto('/today');
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  for (let n = 0; n < daysAhead; n++) await page.getByRole('button', { name: 'Next day' }).click();
   await expect(page.getByRole('button', { name: 'My jobs' })).toHaveAttribute('aria-pressed', 'true');
   const card = page.getByTestId('today-job').filter({ hasText: `#${job.number}` });
   await expect(card).toContainText('Rock chip repair (e2e)');

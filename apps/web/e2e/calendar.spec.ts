@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DateTime } from 'luxon';
 
 async function login(page: Page, email: string) {
   await page.goto('/login');
@@ -45,6 +46,19 @@ test('technician filter narrows the calendar', async ({ page }) => {
   await expect(page.getByTestId('calendar-event').first()).toBeVisible();
 });
 
+/**
+ * Opens the Day view three weeks out (past the seeded appointments, which run two weeks ahead),
+ * on a day Nisku is open (the seed opens Monday to Saturday). The calendar's today is Edmonton's.
+ */
+async function openEmptyDay(page: Page) {
+  await page.getByRole('tab', { name: 'Day' }).click();
+  const today = DateTime.now().setZone('America/Edmonton').startOf('day');
+  let ahead = 21;
+  if (today.plus({ days: ahead }).weekday === 7) ahead += 1;
+  for (let n = 0; n < ahead; n++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByTestId('calendar-title')).toHaveText(today.plus({ days: ahead }).toFormat('LLLL d, yyyy'));
+}
+
 /** Taps the top of a half-hour slot (times snap to 15 minutes). */
 async function tapSlot(page: Page, time: string) {
   const slot = page.locator(`td.fc-timegrid-slot-lane[data-time="${time}:00"]`);
@@ -58,9 +72,7 @@ async function tapSlot(page: Page, time: string) {
 test('tapping an empty slot starts a new job at that time, but not when the shop is closed', async ({ page }) => {
   await login(page, 'manager.nisku@example.com');
   await page.goto('/calendar');
-  await page.getByRole('tab', { name: 'Day' }).click();
-  // Tomorrow has no seeded appointments, so the afternoon is empty.
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await openEmptyDay(page);
 
   // 6 pm is after closing (grey): nothing happens.
   await tapSlot(page, '18:00');
@@ -72,8 +84,7 @@ test('tapping an empty slot starts a new job at that time, but not when the shop
   await expect(page).toHaveURL(/\/jobs\/new\?.*start=16%3A30.*end=17%3A00/);
   await page.goBack();
 
-  await page.getByRole('tab', { name: 'Day' }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await openEmptyDay(page);
   await tapSlot(page, '15:00');
   await expect(page).toHaveURL(/\/jobs\/new\?.*start=15%3A00.*end=16%3A00/);
   await expect(page.getByLabel('Start')).toHaveValue('15:00');
