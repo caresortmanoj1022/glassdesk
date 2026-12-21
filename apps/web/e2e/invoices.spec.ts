@@ -8,7 +8,7 @@ async function login(page: Page, email: string) {
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
-test('manager invoices a completed job, prints it and voids it', async ({ page }) => {
+test('manager invoices a completed job, downloads the PDF and voids it', async ({ page }) => {
   await login(page, 'manager.nisku@example.com');
   await page.goto('/jobs');
   await page.getByRole('button', { name: 'Completed', exact: true }).click();
@@ -24,7 +24,17 @@ test('manager invoices a completed job, prints it and voids it', async ({ page }
   await expect(paper.getByRole('heading', { name: 'INVOICE' })).toBeVisible();
   await expect(paper.getByTestId('invoice-line').first()).toBeVisible();
   await expect(page.getByTestId('invoice-total')).toHaveText(total);
-  await expect(page.getByRole('button', { name: 'Print or save PDF' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Print', exact: true })).toBeVisible();
+
+  // The server-made PDF downloads with the invoice number in its name.
+  const number = (await page.getByRole('heading', { level: 1 }).textContent())!.match(/#(\d+)/)![1];
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download PDF' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe(`invoice-${number}.pdf`);
+  const stream = await download.createReadStream();
+  const head = await new Promise<string>((resolve) => stream.once('data', (c: Buffer) => resolve(c.subarray(0, 5).toString())));
+  expect(head).toBe('%PDF-');
 
   await page.getByRole('button', { name: 'Void' }).click();
   await page.getByLabel('Reason').fill('Test invoice (e2e)');

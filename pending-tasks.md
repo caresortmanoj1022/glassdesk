@@ -78,7 +78,8 @@ Material from the client:
 - [x] Create an invoice from a completed job as a snapshot, with gap-free invoice numbers and void (with a reason) instead of delete
 - [x] Invoices list (unpaid, overdue, paid, void) and a printable invoice with GST number, PO number, vehicle and disclaimers; "Print or save PDF" uses the browser
 - [x] Invoicing is blocked when the customer needs a PO number and the job has none
-- [ ] PDF file made by the server, for emailing invoices to customers
+- [x] PDF file made by the server: "Download PDF" on the invoice page (Letter size, logo, GST numbers, PO, vehicle, disclaimers, VOID stamp, page numbers)
+- [ ] Email invoices to customers with the PDF attached (needs an email provider and the sending address from the client)
 - [x] Manual payments (cash, debit, credit card, cheque, e-transfer, other); one payment applied across many invoices, oldest first; leftover kept as credit and applied later; void a payment with a reason
 - [x] Monthly customer statements: opening balance, the month's invoices and payments, closing balance, unpaid invoices with aging (current, 1–30, 31–60, 61–90, 90+ days), unused credit; printable
 - [ ] Client to confirm the statement layout (Q9) and whether statements should be emailed from the app

@@ -2,7 +2,7 @@
 
 import { formatCents, PAYMENT_METHOD_LABELS, type InvoiceDto } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
-import { ArrowLeft, Ban, ClipboardList, Printer, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, ClipboardList, FileDown, Printer, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -214,8 +214,13 @@ export default function InvoicePage() {
                 <Wallet /> Record payment
               </Button>
             )}
-            <Button variant={inv.canPay ? 'secondary' : 'primary'} onClick={() => window.print()}>
-              <Printer /> Print or save PDF
+            <Button variant={inv.canPay ? 'secondary' : 'primary'} asChild>
+              <a href={`/api/invoices/${inv.id}/pdf`} download>
+                <FileDown /> Download PDF
+              </a>
+            </Button>
+            <Button variant="secondary" onClick={() => window.print()}>
+              <Printer /> Print
             </Button>
             <Button variant="secondary" asChild>
               <Link href={`/jobs/${inv.jobId}`}>
