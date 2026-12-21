@@ -1,6 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
+import type { InvoiceDto } from '@glassdesk/shared';
+import type { Test } from 'supertest';
+import { renderInvoicePdf } from '../src/invoices/invoice-pdf';
 import { EMAILS, seedFixtures, type Fixtures } from './fixtures';
 import { createApp, loginAs } from './helpers';
 
@@ -199,5 +202,50 @@ describe('who sees invoices', () => {
     const overdue = (await owner.get('/invoices?overdue=true')).body.items;
     expect(overdue.length).toBeGreaterThan(0);
     expect(overdue.every((i: { overdue: boolean }) => i.overdue)).toBe(true);
+  });
+});
+
+/** Reads a binary response body (supertest only buffers text and JSON by itself). */
+const binary: Extract<Parameters<Test['parse']>[0], (res: never, cb: never) => void> = (res, cb) => {
+  const chunks: Buffer[] = [];
+  res.on('data', (c: Buffer) => chunks.push(c));
+  res.on('end', () => cb(null, Buffer.concat(chunks)));
+};
+const pageCount = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type \/Page\b(?!s)/g)?.length ?? 0;
+
+describe('invoice PDF', () => {
+  it('downloads the invoice as a PDF file, marked void once voided', async () => {
+    const jobId = await completedJob();
+    const c = await loginAs(app, EMAILS.managerA);
+    const inv = (await c.post(`/jobs/${jobId}/invoice`, {})).body as InvoiceDto;
+
+    const res = await c.get(`/invoices/${inv.id}/pdf`).buffer(true).parse(binary);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="invoice-${inv.number}.pdf"`);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const pdf = res.body as Buffer;
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pageCount(await renderInvoicePdf(inv, null, { compress: false }))).toBe(1);
+
+    await c.post(`/invoices/${inv.id}/void`, { reason: 'Wrong PO number' });
+    const voided = await c.get(`/invoices/${inv.id}/pdf`).buffer(true).parse(binary);
+    expect(voided.headers['content-disposition']).toBe(`attachment; filename="invoice-${inv.number}-void.pdf"`);
+  });
+
+  it('runs onto more pages for a long invoice', async () => {
+    const jobId = await completedJob();
+    const c = await loginAs(app, EMAILS.managerA);
+    const inv = (await c.post(`/jobs/${jobId}/invoice`, {})).body as InvoiceDto;
+    const many = { ...inv, lines: Array.from({ length: 60 }, (_, i) => ({ ...inv.lines[0]!, id: String(i), description: `Fleet unit ${i + 1}` })) };
+    expect(pageCount(await renderInvoicePdf(many, null, { compress: false }))).toBeGreaterThan(1);
+  });
+
+  it("follows the same access as viewing: other locations' invoices and technicians are refused", async () => {
+    const a = await loginAs(app, EMAILS.managerA);
+    expect((await a.get(`/invoices/${fx.invoiceB}/pdf`)).status).toBe(404);
+    expect((await a.get(`/invoices/${fx.invoiceA}/pdf`).buffer(true).parse(binary)).status).toBe(200);
+    const tech = await loginAs(app, EMAILS.techA);
+    expect((await tech.get(`/invoices/${fx.invoiceA}/pdf`)).status).toBe(403);
   });
 });

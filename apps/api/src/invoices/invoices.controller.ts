@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Module, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Module, Param, Post, Query, StreamableFile } from '@nestjs/common';
 import {
   invoiceCreateSchema,
   invoiceListQuerySchema,
@@ -15,6 +15,7 @@ import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SequencesModule } from '../sequences/sequences.module';
+import { clientLogo, invoicePdfFileName, renderInvoicePdf } from './invoice-pdf';
 import { InvoicesService } from './invoices.service';
 
 @Controller()
@@ -31,6 +32,20 @@ export class InvoicesController {
   @Get('invoices/:id')
   get(@Param('id', UuidPipe) id: string): Promise<InvoiceDto> {
     return this.invoices.get(id);
+  }
+
+  /** The invoice as a PDF file. Same access as viewing it: the scoped lookup hides other locations' invoices. */
+  @RequirePermission('invoices.read')
+  @Get('invoices/:id/pdf')
+  @Header('Cache-Control', 'no-store')
+  async pdf(@Param('id', UuidPipe) id: string): Promise<StreamableFile> {
+    const inv = await this.invoices.get(id);
+    const file = await renderInvoicePdf(inv, clientLogo());
+    return new StreamableFile(file, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${invoicePdfFileName(inv)}"`,
+      length: file.length,
+    });
   }
 
   @RequirePermission('invoices.write')
