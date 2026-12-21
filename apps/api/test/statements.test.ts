@@ -25,17 +25,17 @@ afterAll(async () => {
  * $105.00 issued 1 Nov 2026 and due 1 Dec 2026. #2 is paid by a location-B payment
  * received today.
  */
-async function invoice(totalCents: number, issueDate: string, dueDate: string, locationId = fx.locA): Promise<{ id: string; number: number }> {
+async function invoice(totalCents: number, issueDate: string, dueDate: string, locationId = fx.locA, customerId = fx.customer): Promise<{ id: string; number: number }> {
   const n = next++;
   const job = await prisma.system.job.create({
-    data: { number: n, locationId, customerId: fx.customer, createdById: fx.owner, status: 'INVOICED', totalCents, subtotalCents: totalCents },
+    data: { number: n, locationId, customerId, createdById: fx.owner, status: 'INVOICED', totalCents, subtotalCents: totalCents },
   });
   const inv = await prisma.system.invoice.create({
     data: {
       number: n,
       locationId,
       jobId: job.id,
-      customerId: fx.customer,
+      customerId,
       issueDate: new Date(issueDate),
       dueDate: new Date(dueDate),
       billToName: 'Fleet Co',
@@ -49,11 +49,11 @@ async function invoice(totalCents: number, issueDate: string, dueDate: string, l
   return { id: inv.id, number: n };
 }
 
-async function payment(amountCents: number, receivedAt: string, allocations: { invoiceId: string; amountCents: number }[], locationId = fx.locA) {
+async function payment(amountCents: number, receivedAt: string, allocations: { invoiceId: string; amountCents: number }[], locationId = fx.locA, customerId = fx.customer) {
   return prisma.system.payment.create({
     data: {
       locationId,
-      customerId: fx.customer,
+      customerId,
       method: 'CHEQUE',
       reference: `CHQ-${amountCents}`,
       amountCents,
@@ -166,6 +166,53 @@ describe('monthly statement', () => {
     expect((await a.get('/customers/00000000-0000-4000-8000-000000000000/statement')).status).toBe(404);
     for (const email of [EMAILS.techA, EMAILS.deviceA]) {
       expect((await (await loginAs(app, email)).get(`/customers/${fx.customer}/statement`)).status).toBe(403);
+    }
+  });
+});
+
+describe('statements for every account', () => {
+  const names = (run: { statements: { customer: { name: string } }[] }) => run.statements.map((s) => s.customer.name);
+
+  it('gives each business account with a balance its statement, and skips the rest', async () => {
+    await octoberAndNovember();
+    const db = prisma.system;
+    const paidUp = await db.customer.create({ data: { type: 'BUSINESS', displayName: 'Aardvark Paid Up' } });
+    const paidInv = await invoice(4000, '2026-11-02', '2026-12-02', fx.locA, paidUp.id);
+    await payment(4000, '2026-11-03T18:00:00Z', [{ invoiceId: paidInv.id, amountCents: 4000 }], fx.locA, paidUp.id);
+    const inCredit = await db.customer.create({ data: { type: 'BUSINESS', displayName: 'Zed Haulage' } });
+    await payment(5000, '2026-11-04T18:00:00Z', [], fx.locA, inCredit.id);
+    const retail = await db.customer.create({ data: { type: 'RETAIL', displayName: 'Bea Walk-in' } });
+    await invoice(9900, '2026-11-05', '2026-11-05', fx.locA, retail.id);
+    await db.customer.create({ data: { type: 'BUSINESS', displayName: 'Quiet Motors' } });
+
+    const owner = await loginAs(app, EMAILS.owner);
+    await owner.put('/auth/session/location', { locationId: null });
+    const res = await owner.get('/statements?month=2026-11');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ month: '2026-11', statementDate: '2026-11-30' });
+    expect(names(res.body)).toEqual(['Fleet Co', 'Zed Haulage']);
+    // The same numbers as the customer's own statement page.
+    const single = (await owner.get(`/customers/${fx.customer}/statement?month=2026-11`)).body;
+    expect(res.body.statements[0]).toEqual(single);
+    expect(res.body.statements[1].closingBalanceCents).toBe(-5000);
+  });
+
+  it("only counts the viewer's location", async () => {
+    const beeOnly = await prisma.system.customer.create({ data: { type: 'BUSINESS', displayName: 'Bee Only Fleet' } });
+    await invoice(7000, '2026-11-08', '2026-12-08', fx.locB, beeOnly.id);
+
+    const a = (await (await loginAs(app, EMAILS.managerA)).get('/statements?month=2026-11')).body;
+    expect(names(a)).toEqual(['Fleet Co']);
+    expect(a.statements[0].locations).toHaveLength(1);
+    const b = (await (await loginAs(app, EMAILS.managerB)).get('/statements?month=2026-11')).body;
+    expect(names(b)).toEqual(['Bee Only Fleet', 'Fleet Co']);
+  });
+
+  it('refuses future months and roles without invoice access', async () => {
+    const a = await loginAs(app, EMAILS.managerA);
+    expect((await a.get('/statements?month=2099-01')).status).toBe(400);
+    for (const email of [EMAILS.techA, EMAILS.deviceA]) {
+      expect((await (await loginAs(app, email)).get('/statements')).status).toBe(403);
     }
   });
 });

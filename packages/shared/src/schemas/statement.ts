@@ -93,3 +93,11 @@ export interface StatementDto {
   /** Payments received but not yet applied to an invoice, on the statement date. */
   unappliedCreditCents: number;
 }
+
+/** Every business account's statement for one month, for printing them in one go. */
+export interface StatementRunDto {
+  month: string;
+  statementDate: string;
+  /** Business accounts owing money or in credit at the statement date, by name. */
+  statements: StatementDto[];
+}

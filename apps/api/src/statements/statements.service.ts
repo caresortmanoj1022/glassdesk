@@ -9,6 +9,7 @@ import {
   type StatementDto,
   type StatementOpenInvoiceDto,
   type StatementQuery,
+  type StatementRunDto,
 } from '@glassdesk/shared';
 import { requireAuth } from '../context/request-context';
 import { localDate } from '../invoices/invoices.service';
@@ -25,6 +26,16 @@ function lastDayOfMonth(month: string): string {
 function addressLines(a: { addressLine1: string | null; addressLine2: string | null; city: string | null; province: string | null; postalCode: string | null }): string[] {
   const cityLine = [a.city, a.province].filter(Boolean).join(', ') + (a.postalCode ? `  ${a.postalCode}` : '');
   return [a.addressLine1, a.addressLine2, cityLine.trim()].filter((l): l is string => !!l);
+}
+
+/** The statement month (this month unless asked), its first and last day, and the day balances are taken. */
+function period(tz: string, q: StatementQuery) {
+  const today = localDate(tz);
+  const month = q.month ?? today.slice(0, 7);
+  if (month > today.slice(0, 7)) throw new BadRequestException('Choose this month or an earlier one');
+  const periodStart = `${month}-01`;
+  const periodEnd = lastDayOfMonth(month);
+  return { month, periodStart, periodEnd, statementDate: periodEnd < today ? periodEnd : today };
 }
 
 /** Money in: a payment, or the part of one taken at a location the viewer cannot see. */
@@ -49,6 +60,29 @@ interface Credit {
 export class StatementsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Statements for every business account owing money or in credit at the end of the month
+   * (or today, for this month), so the office can print them all at once.
+   */
+  async forMonth(q: StatementQuery): Promise<StatementRunDto> {
+    const settings = await this.prisma.db.businessSettings.findUnique({ where: { id: 1 } });
+    const { month, statementDate } = period(settings?.timezone ?? APP_CONFIG.defaultTimezone, q);
+    // Business accounts with any invoice or payment. Some may only have them at a location the
+    // viewer can't see; their statement comes out at zero and is dropped below.
+    const accounts = await this.prisma.db.customer.findMany({
+      where: { type: 'BUSINESS', deletedAt: null, OR: [{ invoices: { some: { status: { not: 'VOID' } } } }, { payments: { some: { voidedAt: null } } }] },
+      select: { id: true },
+      orderBy: { displayName: 'asc' },
+    });
+    const statements: StatementDto[] = [];
+    // A few at a time: each statement runs several queries.
+    for (let i = 0; i < accounts.length; i += 4) {
+      const batch = await Promise.all(accounts.slice(i, i + 4).map((a) => this.forCustomer(a.id, { month })));
+      statements.push(...batch.filter((s) => s.closingBalanceCents !== 0));
+    }
+    return { month, statementDate, statements };
+  }
+
   async forCustomer(customerId: string, q: StatementQuery): Promise<StatementDto> {
     const auth = requireAuth();
     const db = this.prisma.db;
@@ -58,12 +92,7 @@ export class StatementsService {
     ]);
     if (!customer) throw new NotFoundException('Customer not found');
     const tz = settings?.timezone ?? APP_CONFIG.defaultTimezone;
-    const today = localDate(tz);
-    const month = q.month ?? today.slice(0, 7);
-    if (month > today.slice(0, 7)) throw new BadRequestException('Choose this month or an earlier one');
-    const periodStart = `${month}-01`;
-    const periodEnd = lastDayOfMonth(month);
-    const statementDate = periodEnd < today ? periodEnd : today;
+    const { month, periodStart, periodEnd, statementDate } = period(tz, q);
 
     const [invoices, payments, locations] = await Promise.all([
       db.invoice.findMany({
