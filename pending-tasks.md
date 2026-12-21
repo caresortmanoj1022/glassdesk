@@ -9,6 +9,7 @@ Last updated: 10 December 2026. Finished work is in [done-tasks.md](done-tasks.m
 - [ ] Install Redis 6.2+ (Docker's Redis 7 works). The local Redis 3.0 is too old for BullMQ. Needed by phase 9.
 - [ ] Decide whether `.vscode/` should be committed or added to `.gitignore`.
 - [ ] Add web unit tests (Vitest) for the location switcher and the forms.
+- [x] Separate databases: e2e tests on `glassdesk_e2e` (they refuse any other), demos on a fresh `glassdesk_demo` (`pnpm demo:db`). The old `demo-data/demo.sql` with test leftovers is removed.
 - [ ] Deploy a test link for the milestone 1 demo (hosting not chosen yet).
 - [ ] Milestone 1 demo for the client, then collect feedback.
 
@@ -71,7 +72,7 @@ Material from the client:
 - [x] Book a new job by tapping an empty slot (Day and Week views; Month opens the day)
 - [ ] Decide whether technicians may reschedule (today anyone with `jobs.write` can, technicians included)
 - [x] Bookings outside a shop's opening hours are blocked (calendar taps and drags, the job form and the API). Older bookings outside the hours stay and can still be edited.
-- [ ] Client to confirm the real opening hours and open days for each shop (demo data says every day, 8:30 AM to 5:00 PM)
+- [ ] Client to confirm the real opening hours and open days for each shop (demo data says Monday to Saturday, 8:30 AM to 5:00 PM)
 
 ## Milestone 5: Invoices and payments (weeks 7–8)
 - [x] Create an invoice from a completed job as a snapshot, with gap-free invoice numbers and void (with a reason) instead of delete
