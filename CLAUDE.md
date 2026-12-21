@@ -38,7 +38,11 @@ pnpm dev                             # shared (watch) + api :4000 + web :3000
 pnpm lint
 pnpm typecheck
 pnpm test                            # unit + api integration (uses DATABASE_URL_TEST)
-pnpm test:e2e                        # Playwright; needs api + web running
+pnpm e2e:db                          # build/reset the glassdesk_e2e database (deploy + seed)
+pnpm dev:e2e                         # dev stack on glassdesk_e2e, login rate limit raised
+pnpm test:e2e                        # Playwright; refuses to run unless the app uses the e2e DB
+pnpm demo:db                         # build/reset glassdesk_demo for recordings (see demo-data/README.md)
+pnpm dev:demo / pnpm start:demo      # dev or built app on glassdesk_demo
 pnpm --filter @glassdesk/api prisma migrate dev --name <change>   # new migration
 ```
 Seed logins all use the password `Password123!`:
@@ -52,7 +56,9 @@ Testing notes:
 - API integration tests run `prisma migrate deploy` on `DATABASE_URL_TEST`, and every test file truncates and re-seeds its own fixtures. The database name must contain "test".
 - Prisma queries are lazy. When running code inside `runWithContext`, await inside the callback, or the query runs after the context has closed and the scoped client refuses it.
 - Windows: `apps/api/vitest.config.ts` normalises the drive-letter case of the working directory. Otherwise Node loads `@nestjs/core` twice and DI fails.
-- e2e: login is rate-limited to `LOGIN_RATE_LIMIT` per minute per IP (default 10). Raise it for repeated e2e runs.
+- e2e: tests run on their own database, `glassdesk_e2e`, because the payments, counts and transfers they create can only be voided, never deleted. `scripts/with-db.mjs` swaps the database name in `DATABASE_URL` for one command, and `e2e/global-setup.ts` checks `/api/health` and refuses any database whose name lacks "e2e". `pnpm dev:e2e` raises `LOGIN_RATE_LIMIT` (default 10 per minute per IP).
+- e2e: bookings must fall inside the location's opening hours (the seed opens Mon–Sat). Don't book at "now"; pick an open day and time.
+- Demos are recorded on `glassdesk_demo`, rebuilt with `pnpm demo:db`. Never record on a database that e2e tests have touched.
 
 ## Engineering rules (non-negotiable)
 1. **Location scoping lives in one place: `apps/api/src/prisma/location-scope.ts`.**

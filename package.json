@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm --filter @glassdesk/shared build && pnpm -r --parallel --filter \"./apps/*\" --filter @glassdesk/shared dev",
     "build": "pnpm -r build",
+    "start": "pnpm -r --parallel --filter \"./apps/*\" start",
     "lint": "eslint .",
     "typecheck": "pnpm --filter @glassdesk/shared build && pnpm -r typecheck",
     "test": "pnpm --filter @glassdesk/shared build && pnpm -r test",
@@ -14,6 +15,12 @@
     "db:deploy": "pnpm --filter @glassdesk/api prisma migrate deploy",
     "db:seed": "pnpm --filter @glassdesk/shared build && pnpm --filter @glassdesk/api db:seed",
     "db:reset": "pnpm --filter @glassdesk/shared build && pnpm --filter @glassdesk/api prisma migrate reset --force",
+    "db:fresh": "pnpm db:deploy && pnpm db:seed",
+    "e2e:db": "node scripts/with-db.mjs glassdesk_e2e -- pnpm db:fresh",
+    "dev:e2e": "node scripts/with-db.mjs glassdesk_e2e LOGIN_RATE_LIMIT=1000 -- pnpm dev",
+    "demo:db": "node scripts/with-db.mjs glassdesk_demo -- pnpm db:fresh",
+    "dev:demo": "node scripts/with-db.mjs glassdesk_demo -- pnpm dev",
+    "start:demo": "node scripts/with-db.mjs glassdesk_demo -- pnpm start",
     "format": "prettier --write ."
   },
   "devDependencies": {
