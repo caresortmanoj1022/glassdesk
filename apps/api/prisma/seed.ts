@@ -168,6 +168,7 @@ async function main(): Promise<void> {
       city: 'Nisku',
       postalCode: 'T9E 0A1',
       defaultTaxRateId: gst.id,
+      openDays: [1, 2, 3, 4, 5, 6],
     },
   });
   const leduc = await prisma.location.create({
@@ -179,6 +180,7 @@ async function main(): Promise<void> {
       city: 'Leduc',
       postalCode: 'T9E 0B2',
       defaultTaxRateId: gst.id,
+      openDays: [1, 2, 3, 4, 5, 6],
     },
   });
 
@@ -425,7 +427,7 @@ async function main(): Promise<void> {
     });
     const totals = sumLines(lines);
 
-    const hour = faker.number.int({ min: 8, max: 15 });
+    const hour = faker.number.int({ min: 9, max: 14 });
     const start = localTime(plan.day, hour, faker.helpers.arrayElement([0, 30]));
     const durationH = main.startsWith('WS') || main === 'BACK-GLASS' ? 2 : 1;
     const end = new Date(start.getTime() + durationH * 3_600_000);
@@ -600,6 +602,58 @@ async function main(): Promise<void> {
         },
       });
     }
+  }
+
+  // A supplier delivery tops up whatever the jobs ran down to its low-stock level, so part
+  // histories show stock arriving as well as going out. Leduc's consumables are left as they are,
+  // so the low-stock list has something on it.
+  const openDay = (days: number) => {
+    let d = days;
+    while (new Date(Date.UTC(todayParts.y, todayParts.m, todayParts.d + d)).getUTCDay() === 0) d -= 1;
+    return d;
+  };
+  const deliveredAt = localTime(openDay(-12), 10, 15);
+  const glassPart = (code: string) => code.includes('-WS-') || code.includes('-DG-') || code.includes('-BG-');
+  const levels = await prisma.stockMovement.groupBy({ by: ['locationId', 'itemId'], _sum: { quantity: true } });
+  for (const l of levels) {
+    const part = parts.find((p) => p.id === l.itemId)!;
+    const glass = glassPart(part.code);
+    if (!glass && l.locationId === leduc.id) continue;
+    const onHand = Number(l._sum.quantity ?? 0);
+    const target = glass ? 6 : 30;
+    if (onHand > (glass ? 2 : 10)) continue;
+    const quantity = target - onHand;
+    await prisma.stockMovement.create({
+      data: {
+        locationId: l.locationId,
+        itemId: l.itemId,
+        type: 'ADJUSTMENT',
+        reason: 'RECEIVED',
+        quantity,
+        valueCents: quantity * Math.round(cost.get(l.itemId)! * 1.04),
+        note: 'Supplier delivery',
+        createdById: owner.id,
+        createdAt: deliveredAt,
+      },
+    });
+  }
+
+  // One transfer: Leduc borrowed two windshields from Nisku, valued at Nisku's average cost,
+  // written the same way the app writes one.
+  const moved = parts.find((p) => p.code === 'GD-WS-1001')!;
+  const from = await prisma.stockMovement.aggregate({ where: { locationId: nisku.id, itemId: moved.id }, _sum: { quantity: true, valueCents: true } });
+  const fromQty = Number(from._sum.quantity ?? 0);
+  if (fromQty >= 2) {
+    const movedAt = localTime(openDay(-2), 11, 20);
+    const valueCents = Math.round(((from._sum.valueCents ?? 0) * 2) / fromQty);
+    const transfer = await prisma.stockTransfer.create({
+      data: { number: 1, fromLocationId: nisku.id, toLocationId: leduc.id, note: 'Leduc short for a fleet job', createdById: owner.id, createdAt: movedAt },
+    });
+    const base = { itemId: moved.id, type: 'TRANSFER' as const, transferId: transfer.id, note: 'Transfer #1', createdById: owner.id, createdAt: movedAt };
+    await prisma.stockMovement.create({ data: { ...base, locationId: nisku.id, quantity: -2, valueCents: -valueCents } });
+    await prisma.stockMovement.create({ data: { ...base, locationId: leduc.id, quantity: 2, valueCents } });
+    await prisma.stockTransferLine.create({ data: { transferId: transfer.id, itemId: moved.id, quantity: 2, valueCents } });
+    await prisma.numberSequence.update({ where: { key: 'stock_transfer' }, data: { nextValue: 2 } });
   }
 
   const counts = {
