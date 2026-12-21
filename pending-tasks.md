@@ -83,7 +83,7 @@ Material from the client:
 - [x] Manual payments (cash, debit, credit card, cheque, e-transfer, other); one payment applied across many invoices, oldest first; leftover kept as credit and applied later; void a payment with a reason
 - [x] Monthly customer statements: opening balance, the month's invoices and payments, closing balance, unpaid invoices with aging (current, 1–30, 31–60, 61–90, 90+ days), unused credit; printable
 - [ ] Client to confirm the statement layout (Q9) and whether statements should be emailed from the app
-- [ ] A list of all business accounts with a balance, to print every month's statements in one go
+- [x] Monthly statements page (Invoices → Monthly statements): every business account owing money or in credit for the month, with "Print all" printing one statement per page
 - [ ] Client to confirm cross-location payments (built as: only users who see all locations, i.e. the owner)
 
 ## Milestone 6: Stock (weeks 9–10)

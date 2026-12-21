@@ -2,7 +2,7 @@
 
 import { formatCents, type InvoiceStatus } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
-import { ChevronRight, Search } from 'lucide-react';
+import { ChevronRight, FileStack, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { InvoiceStatusBadge } from '@/components/invoices/status-badge';
@@ -41,7 +41,17 @@ export default function InvoicesPage() {
 
   return (
     <>
-      <PageHeader title="Invoices" description="Invoices are made from completed jobs. Open a job and press Create invoice." />
+      <PageHeader
+        title="Invoices"
+        description="Invoices are made from completed jobs. Open a job and press Create invoice."
+        actions={
+          <Button variant="secondary" asChild>
+            <Link href="/invoices/statements">
+              <FileStack /> Monthly statements
+            </Link>
+          </Button>
+        }
+      />
       <div className="mb-4 flex flex-col gap-3">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
