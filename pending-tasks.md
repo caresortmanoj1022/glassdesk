@@ -101,7 +101,14 @@ Material from the client:
 - [ ] Opening stock count (today, part numbers only exist as free text in job notes)
 
 ## Milestone 7: Ordering (week 11)
-- [ ] Suppliers, purchase orders, partial receiving into the stock ledger
+- [x] Suppliers (contact, our account number, notes; soft delete and restore; can't delete one with open orders)
+- [x] Purchase orders per location, numbered: draft → placed → part received → received, or cancelled; a part-received order can be closed short with a reason
+- [x] Order lines: tracked parts only, quantity, cost before GST, the supplier's part number (remembered for the next order) and an optional job
+- [x] Receiving: several deliveries per order, never more than is still to come, cost can differ from the order; goes into the stock ledger at that cost and shows as "Order #N" in the part history
+- [x] Job page: parts on order for the job (no costs, technicians see it too) and an Order parts button
+- [ ] Q7: how they order glass and from which suppliers (built without the answer; adjust once known)
+- [ ] Client to confirm: only managers and the owner order and receive (technicians see parts on order on the job only); a delivery can't be undone (use a "returned to supplier" adjustment)
+- [ ] Printable or emailed PO, and ordering from the low-stock list (not built; only if they want it)
 
 ## Milestone 8: QuickBooks (weeks 12–13)
 - [ ] QuickBooks Online Canada connection (OAuth), per business or per location depending on Q1b
