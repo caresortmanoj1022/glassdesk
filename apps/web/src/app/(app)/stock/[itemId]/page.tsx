@@ -116,6 +116,11 @@ export default function StockItemPage() {
                       Transfer #{m.transfer.number}
                     </Link>
                   )}
+                  {m.purchaseOrder && (
+                    <Link href={`/ordering/${m.purchaseOrder.id}`} className="text-sm text-primary hover:underline">
+                      Order #{m.purchaseOrder.number}
+                    </Link>
+                  )}
                   {several && <Badge>{m.locationCode}</Badge>}
                 </span>
                 <span className="block text-sm text-muted">

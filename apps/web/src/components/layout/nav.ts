@@ -32,7 +32,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/price-list', label: 'Price list', icon: Tags, permission: 'catalog.read' },
   { href: '/invoices', label: 'Invoices', icon: ReceiptText, permission: 'invoices.read' },
   { href: '/stock', label: 'Stock', icon: Boxes, permission: 'stock.read' },
-  { href: '/ordering', label: 'Ordering', icon: Truck, permission: 'reports.read', milestone: 7 },
+  { href: '/ordering', label: 'Ordering', icon: Truck, permission: 'purchasing.read' },
   { href: '/reports', label: 'Reports', icon: BarChart3, permission: 'reports.read' },
   { href: '/settings', label: 'Settings', icon: Settings, permission: 'settings.read' },
 ];

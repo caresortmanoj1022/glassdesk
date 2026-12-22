@@ -2,11 +2,14 @@
 
 import { formatCents, JOB_STATUS_LABELS, PHOTO_MAX_BYTES, PHOTO_MAX_PER_JOB, type InvoiceDto, type JobDto, type JobStatus } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
-import { ArrowLeft, Camera, ReceiptText, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, User } from 'lucide-react';
+import { ArrowLeft, Camera, ReceiptText, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, Truck, User } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { JobEditor } from '@/components/jobs/job-editor';
+import { OrderStatusBadge } from '@/components/purchasing/order-status';
+import { day } from '@/components/purchasing/use-purchasing';
+import { qty } from '@/components/stock/use-stock';
 import { JobStatusBadge } from '@/components/jobs/status-badge';
 import { useInvoiceMutation } from '@/components/invoices/use-invoices';
 import { useJob, useJobMutation } from '@/components/jobs/use-jobs';
@@ -198,6 +201,66 @@ function PhotosCard({ job }: { job: JobDto }) {
   );
 }
 
+/** Parts ordered from suppliers for this job. No costs: technicians see this too. */
+function PartsOnOrderCard({ job }: { job: JobDto }) {
+  const me = useMe().data;
+  const canOrder = !!me?.permissions.includes('purchasing.write') && !job.deletedAt && job.status !== 'CANCELLED';
+  const canOpen = !!me?.permissions.includes('purchasing.read');
+  if (job.partsOnOrder.length === 0 && !canOrder) return null;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardTitle>Parts on order</CardTitle>
+        {canOrder && (
+          <Button variant="secondary" size="sm" asChild>
+            <Link href={`/ordering/new?jobId=${job.id}`}>
+              <Truck /> Order parts
+            </Link>
+          </Button>
+        )}
+      </CardHeader>
+      <div className="divide-y divide-border">
+        {job.partsOnOrder.map((p, i) => {
+          const body = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{p.code}</span>
+                  <OrderStatusBadge status={p.status} />
+                </span>
+                <span className="block truncate text-sm text-muted">
+                  {[p.name, `order #${p.orderNumber} from ${p.supplierName}`, p.expectedDate && p.received < p.quantity ? `expected ${day(p.expectedDate)}` : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </span>
+              <span className="text-right text-sm tabular-nums">
+                {p.received >= p.quantity ? (
+                  <span className="text-success">{qty(p.quantity)} arrived</span>
+                ) : (
+                  <span>
+                    {qty(p.received)} of {qty(p.quantity)} arrived
+                  </span>
+                )}
+              </span>
+            </>
+          );
+          return canOpen ? (
+            <Link key={`${p.orderId}-${i}`} href={`/ordering/${p.orderId}`} data-testid="job-part-on-order" className="flex min-h-14 items-center gap-3 px-5 py-3 hover:bg-surface-2">
+              {body}
+            </Link>
+          ) : (
+            <div key={`${p.orderId}-${i}`} data-testid="job-part-on-order" className="flex min-h-14 items-center gap-3 px-5 py-3">
+              {body}
+            </div>
+          );
+        })}
+        {job.partsOnOrder.length === 0 && <p className="px-5 py-4 text-sm text-muted">Nothing ordered for this job.</p>}
+      </div>
+    </Card>
+  );
+}
+
 export default function JobPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -333,6 +396,7 @@ export default function JobPage() {
               </dl>
             </CardBody>
           </Card>
+          <PartsOnOrderCard job={j} />
           <PhotosCard job={j} />
           <NotesCard job={j} />
         </div>
