@@ -233,6 +233,35 @@ describe('scoped client (central location filter)', () => {
     expect(await prisma.system.stockTransfer.count()).toBe(2);
   });
 
+  it('keeps purchase orders and their lines per location; suppliers are shared', async () => {
+    const supplier = await prisma.system.supplier.create({ data: { name: 'Glass Supply Co' } });
+    const item = await prisma.system.catalogItem.create({ data: { kind: 'PART', code: 'P-4', name: 'Part', defaultPriceCents: 100, trackInventory: true } });
+    const [poA, poB] = await Promise.all(
+      [fx.locA, fx.locB].map((locationId, i) =>
+        prisma.system.purchaseOrder.create({
+          data: { number: i + 1, locationId, supplierId: supplier.id, createdById: fx.owner, lines: { create: [{ sortOrder: 0, itemId: item.id, quantity: 1, unitCostCents: 100 }] } },
+        }),
+      ),
+    );
+
+    await asManagerA(async () => {
+      expect(await prisma.db.supplier.count()).toBe(1);
+      expect(await prisma.db.purchaseOrder.findMany()).toEqual([expect.objectContaining({ id: poA!.id })]);
+      expect(await prisma.db.purchaseOrderLine.findMany()).toEqual([expect.objectContaining({ orderId: poA!.id })]);
+      expect(await prisma.db.supplier.findFirst({ include: { orders: true } })).toMatchObject({ orders: [expect.objectContaining({ id: poA!.id })] });
+      await expect(
+        prisma.db.purchaseOrder.create({ data: { number: 9, locationId: fx.locB, supplierId: supplier.id, createdById: fx.managerA } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      await expect(
+        prisma.db.purchaseOrderLine.create({ data: { orderId: poB!.id, sortOrder: 1, itemId: item.id, quantity: 1, unitCostCents: 1 } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+      expect((await prisma.db.purchaseOrder.updateMany({ data: { note: 'A only' } })).count).toBe(1);
+      expect((await prisma.db.purchaseOrderLine.deleteMany({})).count).toBe(1);
+    });
+    expect((await prisma.system.purchaseOrder.findUnique({ where: { id: poB!.id } }))?.note).toBeNull();
+    expect(await prisma.system.purchaseOrderLine.count({ where: { orderId: poB!.id } })).toBe(1);
+  });
+
   it('owner with "all locations" sees everything; with one location only that one', async () => {
     expect(await asOwnerAll(() => prisma.db.job.count())).toBe(2);
     expect(await as(fx.owner, 'OWNER', 'ALL', fx.locB, () => prisma.db.job.findMany())).toMatchObject([{ id: fx.jobB }]);

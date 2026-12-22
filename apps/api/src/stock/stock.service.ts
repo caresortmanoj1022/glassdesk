@@ -46,10 +46,13 @@ interface Post {
   jobId?: string | null;
   countId?: string | null;
   transferId?: string | null;
+  orderLineId?: string | null;
   /** Cost of one unit for stock coming in; otherwise the current average cost is used. */
   unitCostCents?: number;
   /** Exact value to record (used to put back a job's parts at the value they left with). */
   valueCents?: number;
+  /** When it happened, if several movements must share one time (a delivery); otherwise now. */
+  at?: Date;
 }
 
 /**
@@ -104,6 +107,7 @@ export class StockService {
           job: { select: { id: true, number: true } },
           count: { select: { id: true, number: true } },
           transfer: { select: { id: true, number: true, fromLocation: { select: { name: true } }, toLocation: { select: { name: true } } } },
+          orderLine: { select: { order: { select: { id: true, number: true } } } },
         },
         orderBy: { createdAt: 'desc' },
         take: MOVEMENT_PAGE + 1,
@@ -133,13 +137,16 @@ export class StockService {
                   ? Number(m.quantity) < 0
                     ? `Sent to ${m.transfer.toLocation.name}`
                     : `Received from ${m.transfer.fromLocation.name}`
-                  : (STOCK_REASONS[m.reason as StockReason]?.label ?? 'Adjustment'),
+                  : m.type === 'PURCHASE' && m.orderLine
+                    ? `Delivered on PO #${m.orderLine.order.number}`
+                    : (STOCK_REASONS[m.reason as StockReason]?.label ?? 'Adjustment'),
           quantity: toQty(toMilli(m.quantity)),
           valueCents: m.valueCents,
           note: m.note,
           job: m.job,
           count: m.count,
           transfer: m.transfer ? { id: m.transfer.id, number: m.transfer.number } : null,
+          purchaseOrder: m.orderLine?.order ?? null,
           by: users.find((u) => u.id === m.createdById)?.name ?? null,
         }),
       ),
@@ -273,6 +280,11 @@ export class StockService {
     return -out.valueCents;
   }
 
+  /** A delivery on a purchase order line: stock comes in at the cost paid, raising the average cost. */
+  async postPurchase(tx: Tx, p: { locationId: string; itemId: string; quantityMilli: number; unitCostCents: number; orderLineId: string; note: string; at: Date }) {
+    return this.post(tx, { ...p, type: 'PURCHASE' });
+  }
+
   /** Raw SQL only for a transaction-scoped advisory lock: two movements for the same part and
    * location must not read the same on-hand figure. It touches no table, so needs no scoping. */
   private async lock(tx: Tx, locationId: string, itemId: string) {
@@ -315,6 +327,8 @@ export class StockService {
         jobId: p.jobId ?? null,
         countId: p.countId ?? null,
         transferId: p.transferId ?? null,
+        orderLineId: p.orderLineId ?? null,
+        ...(p.at ? { createdAt: p.at } : {}),
         createdById: requireAuth().actingUserId ?? requireAuth().userId,
       },
     });

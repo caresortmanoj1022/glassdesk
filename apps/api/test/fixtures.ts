@@ -45,6 +45,7 @@ export async function seedFixtures(prisma: PrismaClient): Promise<Fixtures> {
       { key: 'invoice', nextValue: 3 },
       { key: 'stock_count', nextValue: 1 },
       { key: 'stock_transfer', nextValue: 1 },
+      { key: 'purchase_order', nextValue: 1 },
     ],
   });
 

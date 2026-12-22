@@ -142,6 +142,12 @@ export const SCOPES: Partial<Record<Prisma.ModelName, ScopeDef>> = {
     create: { kind: 'parent', field: 'transferId', parent: 'StockTransfer' },
     appendOnly: true,
   },
+  PurchaseOrder: { basis: 'active', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'column', field: 'locationId' } },
+  PurchaseOrderLine: {
+    basis: 'active',
+    where: (ids) => ({ order: { locationId: inIds(ids) } }),
+    create: { kind: 'parent', field: 'orderId', parent: 'PurchaseOrder' },
+  },
 };
 
 /** Models the scoped client may never touch; use PrismaService.system (auth) or raw SQL (sequences). */
@@ -157,6 +163,8 @@ export const GLOBAL_MODELS: ReadonlySet<string> = new Set<Prisma.ModelName>([
   'Disclaimer',
   'CatalogItem',
   'CatalogItemPrice',
+  'Supplier',
+  'SupplierPart',
 ]);
 
 const READ_WHERE_OPS = new Set([
@@ -349,9 +357,15 @@ function lowerFirst(s: string): string {
   return s.charAt(0).toLowerCase() + s.slice(1);
 }
 
-/** Builds the scoped client. `base` is the raw client, used only for parent visibility checks. */
-export function createScopedClient(base: PrismaClient) {
-  return base.$extends({
+/**
+ * Builds the scoped client. `base` is the raw client, used only for parent visibility checks.
+ *
+ * The extension only intercepts queries, so the client's API is exactly PrismaClient's; it is
+ * typed as one. (Prisma's extended-client types made `Tx`, a union of both clients, too complex
+ * for TypeScript once the schema grew.)
+ */
+export function createScopedClient(base: PrismaClient): ScopedPrismaClient {
+  const scoped = base.$extends({
     name: 'location-scope',
     query: {
       $allModels: {
@@ -419,6 +433,7 @@ export function createScopedClient(base: PrismaClient) {
       },
     },
   });
+  return scoped as unknown as ScopedPrismaClient;
 }
 
-export type ScopedPrismaClient = ReturnType<typeof createScopedClient>;
+export type ScopedPrismaClient = PrismaClient;

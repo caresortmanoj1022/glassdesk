@@ -27,6 +27,7 @@ import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { assertWithinOpeningHours } from '../locations/opening-hours';
 import { PrismaService } from '../prisma/prisma.service';
+import { PurchaseOrdersService } from '../purchasing/purchase-orders.service';
 import { StockService } from '../stock/stock.service';
 import type { Tx } from '../prisma/types';
 import { randomUUID } from 'node:crypto';
@@ -152,6 +153,7 @@ export class JobsService {
     private readonly sequences: SequencesService,
     private readonly storage: StorageService,
     private readonly stock: StockService,
+    private readonly orders: PurchaseOrdersService,
   ) {}
 
   async list(q: JobListQuery): Promise<Paginated<JobSummaryDto>> {
@@ -592,6 +594,7 @@ export class JobsService {
       createdBy: who(j.createdById),
       updatedAt: j.updatedAt.toISOString(),
       invoice: j.invoices[0] ?? null,
+      partsOnOrder: await this.orders.forJob(j.id),
       canInvoice:
         auth.permissions.has('invoices.write') &&
         !j.deletedAt &&
