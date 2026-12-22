@@ -657,6 +657,60 @@ async function main(): Promise<void> {
     await prisma.numberSequence.update({ where: { key: 'stock_transfer' }, data: { nextValue: 2 } });
   }
 
+  // Ordering: two suppliers, one order waiting for delivery at Nisku (one line for a booked job)
+  // and a draft at Leduc. Nothing has arrived on either, so stock is unchanged.
+  const glassSupplier = await prisma.supplier.create({
+    data: { name: 'Prairie Glass Distributors', contactName: 'Order desk', phone: '780-555-0141', email: 'orders@prairieglass.example', accountNumber: 'PAG-2231' },
+  });
+  const supplySupplier = await prisma.supplier.create({
+    data: { name: 'Northline Auto Glass Supply', phone: '780-555-0177', notes: 'Same-day delivery if ordered before 10 AM.' },
+  });
+  const partByCode = new Map(parts.map((p) => [p.code, p]));
+  const part = (code: string) => partByCode.get(code)!;
+  const supplierCode = (code: string) => `PGD-${code.slice(3)}`;
+  for (const code of ['GD-WS-1002', 'GD-WS-1003', 'GD-BG-3001']) {
+    await prisma.supplierPart.create({ data: { supplierId: glassSupplier.id, itemId: part(code).id, supplierCode: supplierCode(code) } });
+  }
+  const bookedJob = await prisma.job.findFirst({ where: { locationId: nisku.id, status: 'SCHEDULED', deletedAt: null }, orderBy: { scheduledStart: 'asc' } });
+  const orderedAt = localTime(openDay(-1), 9, 40);
+  await prisma.purchaseOrder.create({
+    data: {
+      number: 1,
+      locationId: nisku.id,
+      supplierId: glassSupplier.id,
+      status: 'ORDERED',
+      supplierReference: 'SO-48817',
+      expectedDate: new Date(Date.UTC(todayParts.y, todayParts.m, todayParts.d + 2)),
+      orderedAt,
+      orderedById: manager.id,
+      createdById: manager.id,
+      createdAt: orderedAt,
+      lines: {
+        create: [
+          { sortOrder: 0, itemId: part('GD-WS-1002').id, supplierCode: supplierCode('GD-WS-1002'), quantity: 2, unitCostCents: cost.get(part('GD-WS-1002').id)!, jobId: bookedJob?.id ?? null },
+          { sortOrder: 1, itemId: part('GD-WS-1003').id, supplierCode: supplierCode('GD-WS-1003'), quantity: 3, unitCostCents: cost.get(part('GD-WS-1003').id)! },
+        ],
+      },
+    },
+  });
+  await prisma.purchaseOrder.create({
+    data: {
+      number: 2,
+      locationId: leduc.id,
+      supplierId: supplySupplier.id,
+      status: 'DRAFT',
+      note: 'Add primer if they have it',
+      createdById: owner.id,
+      lines: {
+        create: [
+          { sortOrder: 0, itemId: part('GD-URE-5001').id, quantity: 10, unitCostCents: cost.get(part('GD-URE-5001').id)! },
+          { sortOrder: 1, itemId: part('GD-CLIP-6001').id, quantity: 20, unitCostCents: cost.get(part('GD-CLIP-6001').id)! },
+        ],
+      },
+    },
+  });
+  await prisma.numberSequence.update({ where: { key: 'purchase_order' }, data: { nextValue: 3 } });
+
   const counts = {
     stockMovements: await prisma.stockMovement.count(),
     locations: await prisma.location.count(),
@@ -669,6 +723,7 @@ async function main(): Promise<void> {
     invoices: await prisma.invoice.count(),
     payments: await prisma.payment.count(),
     multiInvoicePayments: multiPayments,
+    purchaseOrders: await prisma.purchaseOrder.count(),
   };
   console.info('Seed complete:', counts);
   console.info(`Log in with owner@example.com / ${PASSWORD}`);
