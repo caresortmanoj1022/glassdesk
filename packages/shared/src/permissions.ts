@@ -25,6 +25,10 @@ export const PERMISSIONS = [
   'stock.read',
   /** Adjust stock and set low-stock levels. */
   'stock.write',
+  /** See suppliers and purchase orders, with costs. */
+  'purchasing.read',
+  /** Manage suppliers; write, place, receive and cancel purchase orders. */
+  'purchasing.write',
   'reports.read',
   'device.unlock',
 ] as const;
@@ -46,6 +50,8 @@ const MANAGER: Permission[] = [
   'payments.write',
   'stock.read',
   'stock.write',
+  'purchasing.read',
+  'purchasing.write',
   'reports.read',
 ];
 

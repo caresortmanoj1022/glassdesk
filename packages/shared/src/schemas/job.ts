@@ -3,6 +3,7 @@ import { ITEM_KINDS, JOB_STATUSES, type CustomerType, type ItemKind, type JobSta
 import { quantityToMilli } from '../money';
 import { optionalText, queryBool, uuid } from './common';
 import type { JobInvoiceRefDto } from './invoice';
+import type { JobPartOnOrderDto } from './purchasing';
 
 export const JOB_PAGE_SIZE = 50;
 export const JOB_MAX_LINES = 100;
@@ -248,6 +249,8 @@ export interface JobDto extends JobSummaryDto {
   statusChanges: JobStatusChangeDto[];
   /** The job's current invoice, if it has one that is not void. */
   invoice: JobInvoiceRefDto | null;
+  /** Parts ordered from suppliers for this job (placed orders only, not drafts or cancelled). */
+  partsOnOrder: JobPartOnOrderDto[];
   /** Completed with lines and (if the customer needs one) a PO number, so it can be invoiced now. */
   canInvoice: boolean;
   /** Status changes this user may make now. */

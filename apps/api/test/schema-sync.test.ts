@@ -5,6 +5,7 @@ import {
   ITEM_KINDS,
   JOB_STATUSES,
   PAYMENT_METHODS,
+  PURCHASE_ORDER_STATUSES,
   ROLES,
   STOCK_COUNT_STATUSES,
   STOCK_MOVEMENT_TYPES,
@@ -22,6 +23,7 @@ describe('shared enums match the Prisma schema', () => {
     ['PaymentMethod', PAYMENT_METHODS],
     ['StockMovementType', STOCK_MOVEMENT_TYPES],
     ['StockCountStatus', STOCK_COUNT_STATUSES],
+    ['PurchaseOrderStatus', PURCHASE_ORDER_STATUSES],
   ])('%s', (name, values) => {
     expect(enums[name]).toEqual([...values]);
   });

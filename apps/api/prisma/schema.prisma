@@ -68,6 +68,7 @@ model Location {
   stockCounts    StockCount[]
   transfersOut   StockTransfer[] @relation("StockTransferFrom")
   transfersIn    StockTransfer[] @relation("StockTransferTo")
+  purchaseOrders PurchaseOrder[]
 
   @@map("locations")
 }
@@ -321,6 +322,8 @@ model CatalogItem {
   stockSettings   StockSetting[]
   stockCountLines StockCountLine[]
   stockTransfers  StockTransferLine[]
+  supplierParts   SupplierPart[]
+  orderLines      PurchaseOrderLine[]
 
   @@map("catalog_items")
 }
@@ -393,6 +396,7 @@ model Job {
   /// At most one non-void invoice per job (partial unique index in migration SQL)
   invoices       Invoice[]
   stockMovements StockMovement[]
+  orderLines     PurchaseOrderLine[]
 
   @@index([locationId, status])
   @@index([locationId, scheduledStart])
@@ -613,6 +617,8 @@ enum StockMovementType {
   COUNT
   /// Sent to another location (negative) or received from one (positive)
   TRANSFER
+  /// Delivered on a purchase order
+  PURCHASE
 
   @@map("stock_movement_type")
 }
@@ -620,32 +626,35 @@ enum StockMovementType {
 /// Append-only stock ledger. Stock on hand is the sum of quantities per item and location,
 /// and stock value the sum of valueCents (average cost). Rows are never updated or deleted.
 model StockMovement {
-  id          String            @id @default(uuid()) @db.Uuid
-  locationId  String            @map("location_id") @db.Uuid
-  location    Location          @relation(fields: [locationId], references: [id])
-  itemId      String            @map("item_id") @db.Uuid
-  item        CatalogItem       @relation(fields: [itemId], references: [id])
+  id          String             @id @default(uuid()) @db.Uuid
+  locationId  String             @map("location_id") @db.Uuid
+  location    Location           @relation(fields: [locationId], references: [id])
+  itemId      String             @map("item_id") @db.Uuid
+  item        CatalogItem        @relation(fields: [itemId], references: [id])
   type        StockMovementType
   /// Signed: positive in, negative out
-  quantity    Decimal           @db.Decimal(10, 3)
+  quantity    Decimal            @db.Decimal(10, 3)
   /// Signed value at cost of this movement
-  valueCents  Int               @map("value_cents")
+  valueCents  Int                @map("value_cents")
   /// Adjustment reason (see STOCK_REASONS)
   reason      String?
   note        String?
-  jobId       String?           @map("job_id") @db.Uuid
-  job         Job?              @relation(fields: [jobId], references: [id])
-  countId     String?           @map("count_id") @db.Uuid
-  count       StockCount?       @relation(fields: [countId], references: [id])
-  transferId  String?           @map("transfer_id") @db.Uuid
-  transfer    StockTransfer?    @relation(fields: [transferId], references: [id])
-  createdById String            @map("created_by_id") @db.Uuid
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  jobId       String?            @map("job_id") @db.Uuid
+  job         Job?               @relation(fields: [jobId], references: [id])
+  countId     String?            @map("count_id") @db.Uuid
+  count       StockCount?        @relation(fields: [countId], references: [id])
+  transferId  String?            @map("transfer_id") @db.Uuid
+  transfer    StockTransfer?     @relation(fields: [transferId], references: [id])
+  orderLineId String?            @map("order_line_id") @db.Uuid
+  orderLine   PurchaseOrderLine? @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  createdById String             @map("created_by_id") @db.Uuid
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([locationId, itemId, createdAt])
   @@index([jobId])
   @@index([countId])
   @@index([transferId])
+  @@index([orderLineId])
   @@map("stock_movements")
 }
 
@@ -744,4 +753,108 @@ model StockSetting {
 
   @@id([locationId, itemId])
   @@map("stock_settings")
+}
+
+// ───────── Purchasing (phase 8)
+
+/// A business we buy parts from. Shared by all locations.
+model Supplier {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String
+  contactName   String?   @map("contact_name")
+  phone         String?
+  email         String?
+  /// Our account number with this supplier
+  accountNumber String?   @map("account_number")
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  orders PurchaseOrder[]
+  parts  SupplierPart[]
+
+  @@index([name])
+  @@map("suppliers")
+}
+
+/// The supplier's own part number for one of our parts, remembered for the next order.
+model SupplierPart {
+  supplierId   String      @map("supplier_id") @db.Uuid
+  supplier     Supplier    @relation(fields: [supplierId], references: [id])
+  itemId       String      @map("item_id") @db.Uuid
+  item         CatalogItem @relation(fields: [itemId], references: [id])
+  supplierCode String      @map("supplier_code")
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([supplierId, itemId])
+  @@map("supplier_parts")
+}
+
+enum PurchaseOrderStatus {
+  /// Being written; lines can still change
+  DRAFT
+  /// Sent to the supplier; nothing delivered yet
+  ORDERED
+  /// Some of it delivered
+  PARTLY_RECEIVED
+  /// Everything delivered, or closed because the rest is not coming
+  RECEIVED
+  /// Called off before anything was delivered
+  CANCELLED
+
+  @@map("purchase_order_status")
+}
+
+/// An order to a supplier for one location. Deliveries post PURCHASE stock movements against its lines.
+model PurchaseOrder {
+  id                String              @id @default(uuid()) @db.Uuid
+  number            Int                 @unique
+  locationId        String              @map("location_id") @db.Uuid
+  location          Location            @relation(fields: [locationId], references: [id])
+  supplierId        String              @map("supplier_id") @db.Uuid
+  supplier          Supplier            @relation(fields: [supplierId], references: [id])
+  status            PurchaseOrderStatus @default(DRAFT)
+  /// The supplier's order or confirmation number
+  supplierReference String?             @map("supplier_reference")
+  expectedDate      DateTime?           @map("expected_date") @db.Date
+  note              String?
+  orderedAt         DateTime?           @map("ordered_at") @db.Timestamptz(3)
+  orderedById       String?             @map("ordered_by_id") @db.Uuid
+  /// Cancelled, or closed with part of it never delivered
+  closedAt          DateTime?           @map("closed_at") @db.Timestamptz(3)
+  closedById        String?             @map("closed_by_id") @db.Uuid
+  closeReason       String?             @map("close_reason")
+  createdById       String              @map("created_by_id") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lines PurchaseOrderLine[]
+
+  @@index([locationId, status])
+  @@index([supplierId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id            String        @id @default(uuid()) @db.Uuid
+  orderId       String        @map("order_id") @db.Uuid
+  order         PurchaseOrder @relation(fields: [orderId], references: [id])
+  sortOrder     Int           @map("sort_order")
+  itemId        String        @map("item_id") @db.Uuid
+  item          CatalogItem   @relation(fields: [itemId], references: [id])
+  /// The supplier's part number, as printed on this order
+  supplierCode  String?       @map("supplier_code")
+  quantity      Decimal       @db.Decimal(10, 3)
+  /// Cost of one unit before GST
+  unitCostCents Int           @map("unit_cost_cents")
+  /// The job this part is for, if ordered for one
+  jobId         String?       @map("job_id") @db.Uuid
+  job           Job?          @relation(fields: [jobId], references: [id])
+
+  movements StockMovement[]
+
+  @@index([orderId])
+  @@index([jobId])
+  @@map("purchase_order_lines")
 }

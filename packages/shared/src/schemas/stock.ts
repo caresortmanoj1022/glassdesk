@@ -19,12 +19,12 @@ export const STOCK_REASON_KEYS = Object.keys(STOCK_REASONS) as StockReason[];
 /** Reasons where the cost paid is asked for. Others in-movements use the current average cost. */
 export const STOCK_REASONS_WITH_COST: readonly StockReason[] = ['RECEIVED', 'OPENING'];
 
-export const STOCK_MOVEMENT_TYPE_LABELS = { ADJUSTMENT: 'Adjustment', JOB: 'Job', COUNT: 'Stock count', TRANSFER: 'Transfer' } as const;
+export const STOCK_MOVEMENT_TYPE_LABELS = { ADJUSTMENT: 'Adjustment', JOB: 'Job', COUNT: 'Stock count', TRANSFER: 'Transfer', PURCHASE: 'Purchase order' } as const;
 export const STOCK_MOVEMENT_TYPES = Object.keys(STOCK_MOVEMENT_TYPE_LABELS) as StockMovementType[];
 export type StockMovementType = keyof typeof STOCK_MOVEMENT_TYPE_LABELS;
 
 /** A quantity as thousandths (integer), from "2", "1.5" or 2. Signed when `signed`. */
-const milli = (opts: { signed: boolean; allowZero: boolean }) =>
+export const milli = (opts: { signed: boolean; allowZero: boolean }) =>
   z.union([z.string(), z.number()]).transform((v, ctx) => {
     let m: number;
     try {
@@ -108,7 +108,7 @@ export interface StockMovementDto {
   locationCode: string;
   type: StockMovementType;
   reason: StockReason | null;
-  /** Reason label, or "Used on job", "Job reopened", "Stock count", "Sent to Leduc", "Received from Nisku". */
+  /** Reason label, or "Used on job", "Job reopened", "Stock count", "Sent to Leduc", "Received from Nisku", "Delivered on PO #12". */
   label: string;
   quantity: number;
   valueCents: number;
@@ -118,6 +118,8 @@ export interface StockMovementDto {
   count: { id: string; number: number } | null;
   /** The transfer that moved this stock. */
   transfer: { id: string; number: number } | null;
+  /** The purchase order this stock was delivered on. */
+  purchaseOrder: { id: string; number: number } | null;
   by: string | null;
 }
 
