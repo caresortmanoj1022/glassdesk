@@ -149,7 +149,7 @@ describe('purchase orders', () => {
       expect.objectContaining({ note: null, lines: [expect.objectContaining({ code: 'WS-100', quantity: 1, valueCents: 25000 })] }),
     ]);
     const history = (await stockAt(a, windshield)).movements;
-    expect(history[0]).toMatchObject({ type: 'PURCHASE', label: `Delivered on PO #${po.number}`, purchaseOrder: { id: po.id, number: po.number } });
+    expect(history[0]).toMatchObject({ type: 'PURCHASE', label: 'Delivered by supplier', purchaseOrder: { id: po.id, number: po.number } });
     const audit = await prisma.system.auditLog.findMany({ where: { entityType: 'PurchaseOrder', entityId: po.id }, orderBy: { occurredAt: 'asc' } });
     expect(audit.map((l) => l.action)).toEqual(['create', 'place', 'receive', 'receive']);
   });

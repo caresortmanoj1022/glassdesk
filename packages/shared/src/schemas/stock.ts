@@ -108,7 +108,7 @@ export interface StockMovementDto {
   locationCode: string;
   type: StockMovementType;
   reason: StockReason | null;
-  /** Reason label, or "Used on job", "Job reopened", "Stock count", "Sent to Leduc", "Received from Nisku", "Delivered on PO #12". */
+  /** Reason label, or "Used on job", "Job reopened", "Stock count", "Sent to Leduc", "Received from Nisku", "Delivered by supplier". */
   label: string;
   quantity: number;
   valueCents: number;

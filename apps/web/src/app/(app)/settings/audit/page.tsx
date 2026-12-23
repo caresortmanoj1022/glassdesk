@@ -3,7 +3,6 @@
 import {
   AUDIT_ACTION_LABELS,
   AUDIT_ENTITY_LABELS,
-  APP_CONFIG,
   auditActionLabel,
   auditChanges,
   auditEntityLabel,
@@ -19,7 +18,8 @@ import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/queries';
-import { cn, formatDateTime } from '@/lib/utils';
+import { when } from '@/components/stock/count-status';
+import { cn } from '@/lib/utils';
 
 const byLabel = (a: [string, string], b: [string, string]) => a[1].localeCompare(b[1]);
 const TYPES = Object.entries(AUDIT_ENTITY_LABELS).sort(byLabel);
@@ -43,7 +43,8 @@ function ActivityLog() {
   const rows = log.data?.pages.flatMap((p) => p.items) ?? [];
   const locationName = new Map(me?.locations.map((l) => [l.id, l.name]));
   const showLocation = me?.activeLocationId === null && (me?.locations.length ?? 0) > 1;
-  const filtered = Object.entries(filter).some(([k, v]) => v && k !== 'entityId');
+  // Viewing one record's history fixes its kind; only filters the person set count.
+  const filtered = Object.entries(filter).some(([k, v]) => v && k !== 'entityId' && !(k === 'entityType' && filter.entityId));
   const badRange = !!filter.from && !!filter.to && filter.from > filter.to;
 
   return (
@@ -158,7 +159,7 @@ function ActivityRow({ entry: a, location }: { entry: AuditLogDto; location: str
   return (
     <div data-testid="activity-row" className="px-4 py-3 sm:px-5">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-        <span className="w-44 shrink-0 text-sm text-muted tabular-nums">{formatDateTime(a.occurredAt, APP_CONFIG.defaultTimezone)}</span>
+        <span className="w-44 shrink-0 text-sm text-muted tabular-nums">{when(a.occurredAt)}</span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className="font-medium">{who}</span>
           {a.actingUserName && a.userName && <span className="text-muted">on {a.userName}</span>}

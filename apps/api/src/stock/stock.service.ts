@@ -138,7 +138,7 @@ export class StockService {
                     ? `Sent to ${m.transfer.toLocation.name}`
                     : `Received from ${m.transfer.fromLocation.name}`
                   : m.type === 'PURCHASE' && m.orderLine
-                    ? `Delivered on PO #${m.orderLine.order.number}`
+                    ? 'Delivered by supplier'
                     : (STOCK_REASONS[m.reason as StockReason]?.label ?? 'Adjustment'),
           quantity: toQty(toMilli(m.quantity)),
           valueCents: m.valueCents,

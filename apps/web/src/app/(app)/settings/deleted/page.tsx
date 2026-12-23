@@ -1,6 +1,6 @@
 'use client';
 
-import { APP_CONFIG, DELETED_RECORD_TYPES, type DeletedRecordDto, type DeletedRecordType } from '@glassdesk/shared';
+import { DELETED_RECORD_TYPES, type DeletedRecordDto, type DeletedRecordType } from '@glassdesk/shared';
 import { ArrowLeft, RotateCcw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
-import { cn, formatDateTime } from '@/lib/utils';
+import { when } from '@/components/stock/count-status';
+import { cn } from '@/lib/utils';
 
 const TYPE_LABELS: Record<DeletedRecordType, string> = {
   Customer: 'Customers',
@@ -117,7 +118,7 @@ export default function DeletedItemsPage() {
               </span>
               {r.detail && <span className="block truncate text-sm text-muted">{r.detail}</span>}
               <span className="block text-sm text-muted">
-                Deleted {formatDateTime(r.deletedAt, APP_CONFIG.defaultTimezone)}
+                Deleted {when(r.deletedAt)}
                 {r.deletedBy && ` by ${r.deletedBy}`}
               </span>
             </span>
