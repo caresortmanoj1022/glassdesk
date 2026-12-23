@@ -16,7 +16,7 @@ Last updated: 10 December 2026. Finished work is in [done-tasks.md](done-tasks.m
 ## Waiting on the client
 Answers to section 7 of the development plan:
 - [x] Q1 QuickBooks Online or Desktop. Answered 8 Dec 2026: QuickBooks Online, through its API, "location wise".
-- [ ] Q1b What "location wise" means in QuickBooks: one company file with Location tracking (needs QBO Plus or Advanced), or a separate company file per location. Decides whether the connection is stored per business or per location.
+- [ ] Q1b What "location wise" means in QuickBooks: one company file with Location tracking (needs QBO Plus or Advanced), or a separate company file per location. No longer blocking: both are built and the owner picks one in Settings → QuickBooks (23 Dec 2026). Still ask which they use.
 - [ ] Q3 Payment methods, and whether they want card payments inside the app.
 - [ ] Q4 / Q5 How many locations, when the next one opens, and whether glass moves between them.
 - [x] Q6 (part) Stock today: not tracked. The Urable recording (docs/Urable.mp4, not in git) shows an empty Inventory; part numbers live in job notes ("DW2273 Canam") or job titles. Answered 17 Dec 2026: they want stock tracking in the future.
@@ -111,7 +111,8 @@ Material from the client:
 - [ ] Printable or emailed PO, and ordering from the low-stock list (not built; only if they want it)
 
 ## Milestone 8: QuickBooks (weeks 12–13)
-- [ ] QuickBooks Online Canada connection (OAuth), per business or per location depending on Q1b
+- [x] QuickBooks Online Canada connection (OAuth): owner chooses one company for all shops (each shop tagged with a QuickBooks Location) or one company per shop; tokens encrypted, refreshed, "connect again" when Intuit refuses them; disconnect revokes
+- [ ] Intuit developer app with a Canadian sandbox company, and its keys in .env (QUICKBOOKS_* in .env.example), to try a real connection
 - [ ] BullMQ sync of customers, items, invoices, payments and bills, tagged by location
 - [ ] Sync log, retry, error screen
 

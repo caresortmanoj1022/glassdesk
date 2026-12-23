@@ -1,7 +1,7 @@
 'use client';
 
 import type { Permission } from '@glassdesk/shared';
-import { Building2, ChevronRight, History, MapPin, Trash2, Users } from 'lucide-react';
+import { BookOpenCheck, Building2, ChevronRight, History, MapPin, Trash2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { Card, PageHeader } from '@/components/ui/card';
 import { useMe } from '@/lib/queries';
@@ -10,6 +10,7 @@ const SECTIONS: { href: string; label: string; description: string; icon: typeof
   { href: '/settings/business', label: 'Business', description: 'Name, GST number, address and payment terms', icon: Building2, permission: 'settings.read' },
   { href: '/settings/locations', label: 'Locations', description: 'Shops, addresses and time zones', icon: MapPin, permission: 'locations.read' },
   { href: '/settings/users', label: 'Users', description: 'Staff, roles, locations and PINs', icon: Users, permission: 'users.read' },
+  { href: '/settings/quickbooks', label: 'QuickBooks', description: 'Connect QuickBooks Online and tag each shop', icon: BookOpenCheck, permission: 'quickbooks.manage' },
   { href: '/settings/audit', label: 'Activity log', description: 'Who changed what, and when', icon: History, permission: 'audit.read' },
   { href: '/settings/deleted', label: 'Deleted items', description: 'Bring back deleted customers, jobs, notes, photos, staff…', icon: Trash2, permission: 'audit.read' },
 ];

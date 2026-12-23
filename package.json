@@ -17,7 +17,7 @@
     "db:reset": "pnpm --filter @glassdesk/shared build && pnpm --filter @glassdesk/api prisma migrate reset --force",
     "db:fresh": "pnpm db:deploy && pnpm db:seed",
     "e2e:db": "node scripts/with-db.mjs glassdesk_e2e -- pnpm db:fresh",
-    "dev:e2e": "node scripts/with-db.mjs glassdesk_e2e LOGIN_RATE_LIMIT=1000 -- pnpm dev",
+    "dev:e2e": "node scripts/with-db.mjs glassdesk_e2e LOGIN_RATE_LIMIT=1000 QUICKBOOKS_CLIENT_ID=e2e-client QUICKBOOKS_CLIENT_SECRET=e2e-secret QUICKBOOKS_TOKEN_KEY=ZTJlLW9ubHktbm90LWEtc2VjcmV0LWtleS0zMmJ5dGU= -- pnpm dev",
     "demo:db": "node scripts/with-db.mjs glassdesk_demo -- pnpm db:fresh",
     "dev:demo": "node scripts/with-db.mjs glassdesk_demo -- pnpm dev",
     "start:demo": "node scripts/with-db.mjs glassdesk_demo -- pnpm start",
