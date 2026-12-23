@@ -1,7 +1,7 @@
 'use client';
 
 import { formatCents, PAYMENT_METHOD_LABELS, vehicleLabel, type InvoiceStatus, type JobStatus, type PaymentDto, type VehicleDto } from '@glassdesk/shared';
-import { ArrowLeft, CarFront, FileText, Mail, MapPin, Pencil, Phone, Plus, Trash2, Wallet } from 'lucide-react';
+import { ArrowLeft, CarFront, FileText, History, Mail, MapPin, Pencil, Phone, Plus, Trash2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -53,6 +53,7 @@ export default function CustomerPage() {
   const { id } = useParams<{ id: string }>();
   const me = useMe().data;
   const canWrite = useCan('customers.write');
+  const canAudit = useCan('audit.read');
   const canWriteJobs = useCan('jobs.write');
   const customer = useCustomer(id);
   const history = useCustomerHistory(id);
@@ -117,20 +118,29 @@ export default function CustomerPage() {
             {c.deletedAt && <Badge tone="danger">Deleted</Badge>}
           </div>
         </div>
-        {canWrite && (
-          <div className="flex gap-2">
-            {editable && (
+        {(canWrite || canAudit) && (
+          <div className="flex flex-wrap gap-2">
+            {canAudit && (
+              <Button variant="ghost" asChild>
+                <Link href={`/settings/audit?entityType=Customer&entityId=${c.id}`}>
+                  <History /> Activity
+                </Link>
+              </Button>
+            )}
+            {canWrite && editable && (
               <Button variant="secondary" onClick={() => setEditing(true)}>
                 <Pencil /> Edit
               </Button>
             )}
-            <Button
-              variant={c.deletedAt ? 'secondary' : 'ghost'}
-              onClick={() => toggle.mutate(!!c.deletedAt)}
-              disabled={toggle.isPending}
-            >
-              {c.deletedAt ? 'Restore' : 'Delete'}
-            </Button>
+            {canWrite && (
+              <Button
+                variant={c.deletedAt ? 'secondary' : 'ghost'}
+                onClick={() => toggle.mutate(!!c.deletedAt)}
+                disabled={toggle.isPending}
+              >
+                {c.deletedAt ? 'Restore' : 'Delete'}
+              </Button>
+            )}
           </div>
         )}
       </div>

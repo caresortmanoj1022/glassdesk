@@ -1,12 +1,10 @@
 'use client';
 
 import type {
-  AuditLogDto,
   BusinessSettingsDto,
   DeviceUserOption,
   LocationDto,
   MeResponse,
-  Paginated,
   Permission,
   UserDto,
 } from '@glassdesk/shared';
@@ -18,7 +16,6 @@ export const keys = {
   locations: (includeDeleted: boolean) => ['locations', { includeDeleted }] as const,
   users: (includeDeleted: boolean) => ['users', { includeDeleted }] as const,
   settings: ['settings', 'business'] as const,
-  audit: ['audit'] as const,
   deviceUsers: ['device', 'users'] as const,
 };
 
@@ -47,13 +44,6 @@ export function useUsers(includeDeleted = false) {
 
 export function useBusinessSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: () => api.get<BusinessSettingsDto>('/settings/business') });
-}
-
-export function useAuditLog() {
-  return useQuery({
-    queryKey: keys.audit,
-    queryFn: () => api.get<Paginated<AuditLogDto>>('/audit-logs?limit=100'),
-  });
 }
 
 export function useDeviceUsers(enabled: boolean) {

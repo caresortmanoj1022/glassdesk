@@ -478,8 +478,13 @@ export default function JobPage() {
           </Card>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
               <CardTitle>History</CardTitle>
+              {me?.permissions.includes('audit.read') && (
+                <Link href={`/settings/audit?entityType=Job&entityId=${j.id}`} className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">
+                  Every change
+                </Link>
+              )}
             </CardHeader>
             <CardBody>
               <ol className="flex flex-col gap-2 text-sm" data-testid="job-history">
