@@ -120,7 +120,10 @@ Material from the client:
 - [ ] Pull part numbers out of free-text job notes
 - [x] Reports: sales (by invoice date), unpaid invoices (aged by days past due), stock value (at average cost), by location
 - [x] CSV export of customers, jobs and payments (Reports page; owner and managers; jobs and payments follow the location menu and an optional date range)
-- [ ] Activity log search and filters, restore screen
+- [x] Activity log: filter by person (including who unlocked the iPad), kind of record, action and dates; readable labels ("Job #1042", "Note on job #12") linking to the record; what changed on each edit; older entries page by page; CSV download (up to 10,000 rows); "Every change" link on jobs, "Activity" on customers
+- [x] Deleted items screen (Settings): customers, vehicles, jobs, job notes and photos, price list items, price levels, disclaimers, suppliers, staff and locations, with who deleted them; restore in one tap; shows only what the person may restore at the locations they view
+- [x] Restore for deleted job notes and photos (they had no restore before)
+- [ ] Client to confirm: managers and the owner see the activity log and deleted items; technicians do not
 
 ## Milestone 10: Launch (week 15)
 - [ ] Client testing and fixes
