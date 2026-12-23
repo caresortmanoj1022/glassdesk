@@ -262,6 +262,36 @@ describe('scoped client (central location filter)', () => {
     expect(await prisma.system.purchaseOrderLine.count({ where: { orderId: poB!.id } })).toBe(1);
   });
 
+  it('shows a shop its own QuickBooks connection, the business-wide one only to those who see every shop', async () => {
+    const conn = (scope: string, locationId: string | null) => ({
+      scope,
+      locationId,
+      realmId: `realm-${scope}`,
+      environment: 'sandbox',
+      accessToken: 'x',
+      refreshToken: 'x',
+      accessTokenExpiresAt: new Date(),
+      refreshTokenExpiresAt: new Date(),
+      connectedById: fx.owner,
+    });
+    const [business, , shopB] = await Promise.all([
+      prisma.system.quickBooksConnection.create({ data: conn('business', null) }),
+      prisma.system.quickBooksConnection.create({ data: conn(fx.locA, fx.locA) }),
+      prisma.system.quickBooksConnection.create({ data: conn(fx.locB, fx.locB) }),
+    ]);
+    await asManagerA(async () => {
+      expect(await prisma.db.quickBooksConnection.findMany()).toEqual([expect.objectContaining({ locationId: fx.locA })]);
+      expect(await prisma.db.quickBooksConnection.findUnique({ where: { id: business.id } })).toBeNull();
+      expect((await prisma.db.quickBooksConnection.deleteMany({ where: { id: shopB.id } })).count).toBe(0);
+      await expect(
+        prisma.db.quickBooksConnection.create({ data: { ...conn('other', fx.locA), realmId: 'r2' } }),
+      ).rejects.toBeInstanceOf(LocationScopeError);
+    });
+    await asOwnerAll(async () => {
+      expect(await prisma.db.quickBooksConnection.count()).toBe(3);
+    });
+  });
+
   it('owner with "all locations" sees everything; with one location only that one', async () => {
     expect(await asOwnerAll(() => prisma.db.job.count())).toBe(2);
     expect(await as(fx.owner, 'OWNER', 'ALL', fx.locB, () => prisma.db.job.findMany())).toMatchObject([{ id: fx.jobB }]);

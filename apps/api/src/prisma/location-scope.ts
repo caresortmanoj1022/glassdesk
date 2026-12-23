@@ -142,6 +142,8 @@ export const SCOPES: Partial<Record<Prisma.ModelName, ScopeDef>> = {
     create: { kind: 'parent', field: 'transferId', parent: 'StockTransfer' },
     appendOnly: true,
   },
+  // Business-wide connection (locationId null) only for those who see every location.
+  QuickBooksConnection: { basis: 'permitted', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'allOnly' } },
   PurchaseOrder: { basis: 'active', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'column', field: 'locationId' } },
   PurchaseOrderLine: {
     basis: 'active',

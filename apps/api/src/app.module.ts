@@ -21,6 +21,7 @@ import { LocationsModule } from './locations/locations.module';
 import { PrismaModule } from './prisma/prisma.service';
 import { PurchasingModule } from './purchasing/purchasing.module';
 import { QueueModule } from './queue/queue.service';
+import { QuickBooksModule } from './quickbooks/quickbooks.controller';
 import { SequencesModule } from './sequences/sequences.module';
 import { StorageModule } from './storage/storage.service';
 import { SettingsModule } from './settings/settings.controller';
@@ -38,6 +39,7 @@ import { UsersModule } from './users/users.module';
     LocationsModule,
     UsersModule,
     SettingsModule,
+    QuickBooksModule,
     CalendarModule,
     CustomersModule,
     CatalogModule,

@@ -23,6 +23,18 @@ const envSchema = z.object({
   STORAGE_DRIVER: z.enum(['local']).default('local'),
   /** Folder for the local driver. Relative paths are resolved from the repo root. */
   STORAGE_LOCAL_DIR: z.string().default('storage'),
+  /** QuickBooks app keys from developer.intuit.com. Leave empty to keep QuickBooks off. */
+  QUICKBOOKS_CLIENT_ID: z.string().default(''),
+  QUICKBOOKS_CLIENT_SECRET: z.string().default(''),
+  /** sandbox while testing with Intuit's test companies; production for the client's real books. */
+  QUICKBOOKS_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+  /** Must match a redirect URI in the Intuit app. Default: WEB_ORIGIN + /api/quickbooks/callback. */
+  QUICKBOOKS_REDIRECT_URI: z.string().default(''),
+  /** 32 random bytes, base64. Encrypts QuickBooks tokens in the database. */
+  QUICKBOOKS_TOKEN_KEY: z
+    .string()
+    .default('')
+    .refine((v) => v === '' || Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
 });
 
 export type Env = z.infer<typeof envSchema>;

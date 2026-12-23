@@ -14,61 +14,67 @@ datasource db {
 // ───────────────────────── 1. Business, locations, users, auth, audit
 
 model BusinessSettings {
-  id                      Int         @id @default(1)
-  legalName               String      @map("legal_name")
-  displayName             String      @map("display_name")
-  gstNumber               String?     @map("gst_number")
+  id                      Int            @id @default(1)
+  legalName               String         @map("legal_name")
+  displayName             String         @map("display_name")
+  gstNumber               String?        @map("gst_number")
   phone                   String?
   email                   String?
-  addressLine1            String?     @map("address_line1")
-  addressLine2            String?     @map("address_line2")
+  addressLine1            String?        @map("address_line1")
+  addressLine2            String?        @map("address_line2")
   city                    String?
-  province                String      @default("AB")
-  postalCode              String?     @map("postal_code")
-  currency                String      @default("CAD")
-  timezone                String      @default("America/Edmonton")
-  defaultPaymentTermsDays Int         @default(30) @map("default_payment_terms_days")
-  defaultDisclaimerId     String?     @map("default_disclaimer_id") @db.Uuid
-  defaultDisclaimer       Disclaimer? @relation(fields: [defaultDisclaimerId], references: [id])
-  updatedAt               DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  province                String         @default("AB")
+  postalCode              String?        @map("postal_code")
+  currency                String         @default("CAD")
+  timezone                String         @default("America/Edmonton")
+  defaultPaymentTermsDays Int            @default(30) @map("default_payment_terms_days")
+  defaultDisclaimerId     String?        @map("default_disclaimer_id") @db.Uuid
+  defaultDisclaimer       Disclaimer?    @relation(fields: [defaultDisclaimerId], references: [id])
+  /// One QuickBooks company for all shops, or one per shop
+  quickbooksMode          QuickBooksMode @default(ONE_COMPANY) @map("quickbooks_mode")
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("business_settings")
 }
 
 model Location {
-  id               String    @id @default(uuid()) @db.Uuid
-  code             String    @unique
-  name             String
-  timezone         String    @default("America/Edmonton")
-  phone            String?
-  email            String?
-  addressLine1     String?   @map("address_line1")
-  addressLine2     String?   @map("address_line2")
-  city             String?
-  province         String    @default("AB")
-  postalCode       String?   @map("postal_code")
-  defaultTaxRateId String    @map("default_tax_rate_id") @db.Uuid
-  defaultTaxRate   TaxRate   @relation(fields: [defaultTaxRateId], references: [id])
+  id                     String    @id @default(uuid()) @db.Uuid
+  code                   String    @unique
+  name                   String
+  timezone               String    @default("America/Edmonton")
+  phone                  String?
+  email                  String?
+  addressLine1           String?   @map("address_line1")
+  addressLine2           String?   @map("address_line2")
+  city                   String?
+  province               String    @default("AB")
+  postalCode             String?   @map("postal_code")
+  defaultTaxRateId       String    @map("default_tax_rate_id") @db.Uuid
+  defaultTaxRate         TaxRate   @relation(fields: [defaultTaxRateId], references: [id])
   /// Opening hours shown on the calendar, "HH:MM" in the location's time zone
-  opensAt          String    @default("08:30") @map("opens_at")
-  closesAt         String    @default("17:00") @map("closes_at")
+  opensAt                String    @default("08:30") @map("opens_at")
+  closesAt               String    @default("17:00") @map("closes_at")
   /// Days open, 0 = Sunday … 6 = Saturday
-  openDays         Int[]     @default([0, 1, 2, 3, 4, 5, 6]) @map("open_days")
-  isActive         Boolean   @default(true) @map("is_active")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+  openDays               Int[]     @default([0, 1, 2, 3, 4, 5, 6]) @map("open_days")
+  isActive               Boolean   @default(true) @map("is_active")
+  /// QuickBooks Location (Department in its API) this shop's records are tagged with, ONE_COMPANY mode
+  quickbooksLocationId   String?   @map("quickbooks_location_id")
+  quickbooksLocationName String?   @map("quickbooks_location_name")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt              DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  members        UserLocation[]
-  jobs           Job[]
-  invoices       Invoice[]
-  payments       Payment[]
-  stockMovements StockMovement[]
-  stockSettings  StockSetting[]
-  stockCounts    StockCount[]
-  transfersOut   StockTransfer[] @relation("StockTransferFrom")
-  transfersIn    StockTransfer[] @relation("StockTransferTo")
-  purchaseOrders PurchaseOrder[]
+  members              UserLocation[]
+  quickbooksConnection QuickBooksConnection?
+  jobs                 Job[]
+  invoices             Invoice[]
+  payments             Payment[]
+  stockMovements       StockMovement[]
+  stockSettings        StockSetting[]
+  stockCounts          StockCount[]
+  transfersOut         StockTransfer[]       @relation("StockTransferFrom")
+  transfersIn          StockTransfer[]       @relation("StockTransferTo")
+  purchaseOrders       PurchaseOrder[]
 
   @@map("locations")
 }
@@ -857,4 +863,47 @@ model PurchaseOrderLine {
   @@index([orderId])
   @@index([jobId])
   @@map("purchase_order_lines")
+}
+
+// ───────── QuickBooks Online (phase 9)
+
+enum QuickBooksMode {
+  ONE_COMPANY
+  PER_LOCATION
+
+  @@map("quickbooks_mode")
+}
+
+enum QuickBooksConnectionStatus {
+  CONNECTED
+  /// Intuit refused the refresh token; the owner must connect again
+  NEEDS_RECONNECT
+
+  @@map("quickbooks_connection_status")
+}
+
+/// A connected QuickBooks company. Disconnecting deletes the row (the audit log keeps the history).
+model QuickBooksConnection {
+  id                    String                     @id @default(uuid()) @db.Uuid
+  /// "business" in ONE_COMPANY mode, otherwise the location id; keeps one connection per scope
+  scope                 String                     @unique
+  /// null = the whole business
+  locationId            String?                    @unique @map("location_id") @db.Uuid
+  location              Location?                  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  /// QuickBooks company id
+  realmId               String                     @unique @map("realm_id")
+  companyName           String?                    @map("company_name")
+  environment           String
+  /// Encrypted (AES-256-GCM) with QUICKBOOKS_TOKEN_KEY; never sent to the browser
+  accessToken           String                     @map("access_token")
+  refreshToken          String                     @map("refresh_token")
+  accessTokenExpiresAt  DateTime                   @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime                   @map("refresh_token_expires_at") @db.Timestamptz(3)
+  status                QuickBooksConnectionStatus @default(CONNECTED)
+  lastError             String?                    @map("last_error")
+  connectedById         String                     @map("connected_by_id") @db.Uuid
+  connectedAt           DateTime                   @default(now()) @map("connected_at") @db.Timestamptz(3)
+  updatedAt             DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("quickbooks_connections")
 }

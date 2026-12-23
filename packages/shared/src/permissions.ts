@@ -30,6 +30,8 @@ export const PERMISSIONS = [
   /** Manage suppliers; write, place, receive and cancel purchase orders. */
   'purchasing.write',
   'reports.read',
+  /** Connect and set up QuickBooks (owner). */
+  'quickbooks.manage',
   'device.unlock',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];

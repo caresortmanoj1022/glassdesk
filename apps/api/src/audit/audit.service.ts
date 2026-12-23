@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { currentContext } from '../context/request-context';
 import type { Tx } from '../prisma/types';
 
-const REDACTED_KEYS = new Set(['passwordHash', 'pinHash', 'password', 'pin', 'newPassword', 'currentPassword']);
+const REDACTED_KEYS = new Set(['passwordHash', 'pinHash', 'password', 'pin', 'newPassword', 'currentPassword', 'accessToken', 'refreshToken']);
 
 export interface AuditEntry {
   entityType: string;

@@ -63,6 +63,7 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   Payment: 'Payment',
   PriceTier: 'Price level',
   PurchaseOrder: 'Purchase order',
+  QuickBooksConnection: 'QuickBooks connection',
   Session: 'Session',
   StockCount: 'Stock count',
   StockMovement: 'Stock adjustment',
@@ -106,6 +107,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   change_password: 'Changed password',
   reset_password: 'Password reset',
   set_locations: 'Locations changed',
+  connect: 'Connected',
+  disconnect: 'Disconnected',
+  quickbooks_mode: 'QuickBooks setup changed',
+  quickbooks_location: 'QuickBooks location set',
 };
 
 export const auditEntityLabel = (type: string) => AUDIT_ENTITY_LABELS[type] ?? type;
