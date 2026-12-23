@@ -132,6 +132,33 @@ export const SCENES = {
     },
   },
 
+  // ───────── Milestone 8: QuickBooks setup (23 Dec 2026). Needs QUICKBOOKS_* keys set, even fake ones,
+  // or the page says QuickBooks isn't switched on. Nothing here signs in to Intuit.
+  quickbooks: {
+    title: 'QuickBooks setup',
+    milestone: 8,
+    async run(page, d) {
+      await d.login('owner@example.com');
+      await d.caption('New: QuickBooks Online setup, for the owner only', 1500);
+      await d.click(d.nav('Settings'), 1200);
+      await d.click(page.getByRole('link', { name: /QuickBooks/ }), 1800);
+      await d.caption('Choose how your shops use QuickBooks', 1200);
+      const one = page.getByRole('radio', { name: /One QuickBooks company for all shops/ });
+      const each = page.getByRole('radio', { name: /separate QuickBooks company for each shop/ });
+      await d.point(one);
+      await d.caption('One company for both shops: every invoice and payment is tagged Nisku or Leduc', 3200);
+      await d.click(each, 1200);
+      await d.caption('Or a separate QuickBooks company for each shop, each with its own sign-in', 1500);
+      await d.show(page.getByRole('heading', { name: 'Nisku' }), 2500);
+      await d.top();
+      await d.click(one, 1200);
+      await d.point(page.getByRole('button', { name: 'Connect QuickBooks' }));
+      await d.caption('Connect signs in to QuickBooks. Once connected, each shop is matched to its QuickBooks Location', 3500);
+      await d.caption('Next: invoices, payments, customers and supplier bills sent to QuickBooks automatically', 3500);
+      await d.caption('', 300);
+    },
+  },
+
   // ───────── Milestone 9: activity log and restore (23 Dec 2026)
   activity: {
     title: 'Activity log and deleted items',
