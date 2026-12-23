@@ -1,51 +1,56 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { auditQuerySchema, type AuditLogDto, type AuditQuery, type Paginated } from '@glassdesk/shared';
+import { Controller, Get, Query, Res } from '@nestjs/common';
+import {
+  auditQuerySchema,
+  deletedRecordsQuerySchema,
+  type AuditLogDto,
+  type AuditPersonDto,
+  type AuditQuery,
+  type DeletedRecordDto,
+  type DeletedRecordsQuery,
+  type Paginated,
+} from '@glassdesk/shared';
+import type { Response } from 'express';
 import { RequirePermission } from '../common/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogService } from './audit-log.service';
+import { DeletedRecordsService } from './deleted-records.service';
 
 @Controller('audit-logs')
 export class AuditController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly log: AuditLogService) {}
 
   @RequirePermission('audit.read')
   @Get()
-  async list(@Query(new ZodValidationPipe(auditQuerySchema)) q: AuditQuery): Promise<Paginated<AuditLogDto>> {
-    const rows = await this.prisma.db.auditLog.findMany({
-      where: {
-        entityType: q.entityType,
-        entityId: q.entityId,
-        locationId: q.locationId,
-        occurredAt: { gte: q.from, lte: q.to },
-        ...(q.cursor ? { id: { lt: BigInt(q.cursor) } } : {}),
-      },
-      orderBy: { id: 'desc' },
-      take: q.limit + 1,
-    });
-    const page = rows.slice(0, q.limit);
-    const userIds = [...new Set(page.flatMap((r) => [r.userId, r.actingUserId]).filter((v): v is string => !!v))];
-    // System client: display names only, for people who acted in entries the caller can already see.
-    const users = await this.prisma.system.user.findMany({
-      where: { id: { in: userIds } },
-      select: { id: true, name: true },
-    });
-    const names = new Map(users.map((u) => [u.id, u.name]));
-    return {
-      items: page.map((r) => ({
-        id: r.id.toString(),
-        occurredAt: r.occurredAt.toISOString(),
-        userId: r.userId,
-        userName: r.userId ? (names.get(r.userId) ?? null) : null,
-        actingUserId: r.actingUserId,
-        actingUserName: r.actingUserId ? (names.get(r.actingUserId) ?? null) : null,
-        locationId: r.locationId,
-        entityType: r.entityType,
-        entityId: r.entityId,
-        action: r.action,
-        before: r.before,
-        after: r.after,
-      })),
-      nextCursor: rows.length > q.limit ? page[page.length - 1]!.id.toString() : null,
-    };
+  list(@Query(new ZodValidationPipe(auditQuerySchema)) q: AuditQuery): Promise<Paginated<AuditLogDto>> {
+    return this.log.list(q);
+  }
+
+  @RequirePermission('audit.read')
+  @Get('people')
+  people(): Promise<AuditPersonDto[]> {
+    return this.log.people();
+  }
+
+  /** The same filters as the list, as a spreadsheet (newest first, up to AUDIT_EXPORT_LIMIT rows). */
+  @RequirePermission('audit.read')
+  @Get('export.csv')
+  async export(@Query(new ZodValidationPipe(auditQuerySchema)) q: AuditQuery, @Res({ passthrough: true }) res: Response): Promise<string> {
+    const name = await this.log.fileName(q);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return this.log.csv(q);
+  }
+}
+
+/** Soft-deleted records in one list, for the Deleted items screen. Each restores through its own endpoint. */
+@Controller('deleted-records')
+export class DeletedRecordsController {
+  constructor(private readonly deleted: DeletedRecordsService) {}
+
+  @RequirePermission('audit.read')
+  @Get()
+  list(@Query(new ZodValidationPipe(deletedRecordsQuerySchema)) q: DeletedRecordsQuery): Promise<DeletedRecordDto[]> {
+    return this.deleted.list(q);
   }
 }

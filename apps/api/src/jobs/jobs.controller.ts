@@ -146,6 +146,20 @@ export class JobsController {
   removeNote(@Param('id', UuidPipe) id: string, @Param('noteId', UuidPipe) noteId: string): Promise<void> {
     return this.jobs.removeNote(id, noteId);
   }
+
+  @RequirePermission('jobs.write')
+  @Post(':id/notes/:noteId/restore')
+  @HttpCode(204)
+  restoreNote(@Param('id', UuidPipe) id: string, @Param('noteId', UuidPipe) noteId: string): Promise<void> {
+    return this.jobs.restoreNote(id, noteId);
+  }
+
+  @RequirePermission('jobs.write')
+  @Post(':id/photos/:photoId/restore')
+  @HttpCode(204)
+  restorePhoto(@Param('id', UuidPipe) id: string, @Param('photoId', UuidPipe) photoId: string): Promise<void> {
+    return this.jobs.restorePhoto(id, photoId);
+  }
 }
 
 @Module({ imports: [AuditModule, StockModule, PurchasingModule], controllers: [JobsController], providers: [JobsService] })

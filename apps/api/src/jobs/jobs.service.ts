@@ -395,6 +395,16 @@ export class JobsService {
     });
   }
 
+  async restoreNote(jobId: string, noteId: string): Promise<void> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const note = await tx.jobNote.findFirst({ where: { id: noteId, jobId, deletedAt: { not: null } }, include: { job: { select: { locationId: true } } } });
+      if (!note) throw new NotFoundException('Deleted note not found');
+      const { job, ...before } = note;
+      const row = await tx.jobNote.update({ where: { id: noteId }, data: { deletedAt: null } });
+      await this.audit.record(tx, { entityType: 'JobNote', entityId: noteId, action: 'restore', before, after: row, locationId: job.locationId });
+    });
+  }
+
   // ───────────── Photos
 
   /**
@@ -450,6 +460,22 @@ export class JobsService {
       const { job, ...before } = photo;
       const row = await tx.jobPhoto.update({ where: { id: photoId }, data: { deletedAt: new Date() } });
       await this.audit.record(tx, { entityType: 'JobPhoto', entityId: photoId, action: 'delete', before, after: row, locationId: job.locationId });
+    });
+  }
+
+  /** The file is kept when a photo is deleted, so it comes back as it was. */
+  async restorePhoto(jobId: string, photoId: string): Promise<void> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const photo = await tx.jobPhoto.findFirst({
+        where: { id: photoId, jobId, deletedAt: { not: null } },
+        include: { job: { select: { locationId: true } } },
+      });
+      if (!photo) throw new NotFoundException('Deleted photo not found');
+      const count = await tx.jobPhoto.count({ where: { jobId, deletedAt: null } });
+      if (count >= PHOTO_MAX_PER_JOB) throw new ConflictException(`A job can have up to ${PHOTO_MAX_PER_JOB} photos. Delete one first.`);
+      const { job, ...before } = photo;
+      const row = await tx.jobPhoto.update({ where: { id: photoId }, data: { deletedAt: null } });
+      await this.audit.record(tx, { entityType: 'JobPhoto', entityId: photoId, action: 'restore', before, after: row, locationId: job.locationId });
     });
   }
 
