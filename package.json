@@ -21,6 +21,7 @@
     "demo:db": "node scripts/with-db.mjs glassdesk_demo -- pnpm db:fresh",
     "dev:demo": "node scripts/with-db.mjs glassdesk_demo -- pnpm dev",
     "start:demo": "node scripts/with-db.mjs glassdesk_demo -- pnpm start",
+    "demo:record": "pnpm --filter @glassdesk/web demo:record",
     "format": "prettier --write ."
   },
   "devDependencies": {

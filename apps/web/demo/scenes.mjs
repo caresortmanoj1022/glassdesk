@@ -1,0 +1,203 @@
+/**
+ * One scene per feature shown to the client. Each starts by signing in, so scenes can be joined
+ * into one video (a day's work, or a whole milestone). Add a scene when a feature is finished.
+ *
+ * Scenes run on a freshly built demo database (pnpm demo:db): they rely on the seed's data, and
+ * some change it (deliveries, deletions), so rebuild before recording again.
+ */
+import { apiAs, BASE, ok, sleep } from './lib.mjs';
+
+/** @type {Record<string, { title: string; milestone: number; prepare?: () => Promise<unknown>; run: (page: import('@playwright/test').Page, d: ReturnType<typeof import('./lib.mjs').director>, prepared?: any) => Promise<void> }>} */
+export const SCENES = {
+  // ───────── Milestone 5: invoices and payments (21 Dec 2026)
+  'invoice-pdf': {
+    title: 'Invoice PDF',
+    milestone: 5,
+    async run(page, d) {
+      await d.login('owner@example.com');
+      await d.caption('Every invoice as a PDF, ready to email or print', 1500);
+      await d.click(d.nav('Invoices'), 1500);
+      await d.click(page.getByTestId('invoice-row').first(), 2000);
+      await d.show(page.getByTestId('invoice-paper'), 1500);
+      await d.top(500);
+      await d.caption('Download PDF saves the invoice as a file');
+      const download = page.waitForEvent('download');
+      await d.click(page.getByRole('link', { name: 'Download PDF' }), 600);
+      await d.caption(`Saved as ${(await download).suggestedFilename()}`, 2200);
+      const invoiceUrl = page.url();
+      // Show the file in the browser's PDF viewer (the app sends it as a download).
+      await page.route('**/api/invoices/*/pdf', async (route) => {
+        const r = await route.fetch();
+        await route.fulfill({ response: r, headers: { ...r.headers(), 'content-disposition': 'inline; filename="invoice.pdf"' } });
+      });
+      await page.goto(`${BASE}/api/invoices/${invoiceUrl.split('/').pop()}/pdf`).catch(() => {});
+      await sleep(3500);
+      await page.mouse.move(790, 420, { steps: 20 });
+      await page.mouse.wheel(0, 500);
+      await sleep(3500);
+      await page.unroute('**/api/invoices/*/pdf');
+      await page.goto(invoiceUrl);
+      await sleep(1000);
+      await d.caption('', 300);
+    },
+  },
+
+  statements: {
+    title: 'Monthly statements',
+    milestone: 5,
+    async run(page, d) {
+      await d.login('owner@example.com');
+      await d.caption('Monthly statements for every business account, in one go');
+      await d.click(d.nav('Invoices'), 1300);
+      await d.click(page.getByRole('link', { name: /Monthly statements/ }), 2000);
+      const month = page.getByLabel('Month', { exact: true });
+      const last = await month.locator('option').nth(1).textContent();
+      await d.select(month, last.trim());
+      await d.caption('Every account that owes money that month, with its balance', 2600);
+      await d.caption('Open one to check it');
+      await d.click(page.getByTestId('statement-account').first(), 2200);
+      await sleep(1500);
+      await page.mouse.wheel(0, 400);
+      await sleep(2000);
+      await page.goBack();
+      await sleep(1500);
+      await d.caption('“Print all” prints every statement, one per page');
+      await d.point(page.getByRole('button', { name: /Print all/ }));
+      await sleep(1200);
+      // What the printer gets, without opening the print dialog.
+      await page.emulateMedia({ media: 'print' });
+      await d.top(1500);
+      for (let i = 0; i < 3; i++) {
+        await page.mouse.wheel(0, 650);
+        await sleep(1500);
+      }
+      await page.emulateMedia({ media: 'screen' });
+      await d.top(800);
+      await d.caption('', 300);
+    },
+  },
+
+  // ───────── Milestone 7: ordering (22 Dec 2026)
+  ordering: {
+    title: 'Ordering',
+    milestone: 7,
+    async run(page, d) {
+      await d.login('manager.nisku@example.com');
+      await d.caption('Ordering: buying glass and supplies from your suppliers', 1500);
+      await d.click(d.nav('Ordering'), 1500);
+      await d.caption('Every order waiting for delivery, at a glance', 2500);
+
+      await d.caption('Suppliers: contact details, your account number, and their part numbers');
+      await d.click(page.getByRole('link', { name: 'Suppliers' }), 1800);
+      await d.click(page.getByRole('button', { name: 'Edit Prairie Glass Distributors' }), 1200);
+      await d.show(page.getByTestId('supplier-parts'), 2800);
+      await d.click(page.getByRole('dialog').getByRole('button', { name: 'Cancel' }), 800);
+
+      await d.click(page.getByRole('link', { name: 'Ordering' }).first(), 1200);
+      await d.caption('A new order: choose the supplier and add the parts');
+      await d.click(page.getByRole('link', { name: 'New order' }), 1500);
+      await d.select(page.getByLabel('Supplier', { exact: true }), 'Northline Auto Glass Supply');
+      await d.type(page.getByLabel('Add a part'), 'primer');
+      await sleep(900);
+      await d.click(page.getByRole('list', { name: 'Matching parts' }).getByRole('button', { name: /GD-PRM-7001/ }), 1000);
+      await d.type(page.getByLabel('Quantity'), '12');
+      await d.type(page.getByLabel('Their part no.'), 'NL-PR-250');
+      await d.caption('Costs are before GST. Save as a draft, or place the order once it is sent', 2200);
+      await d.click(page.getByRole('button', { name: 'Save and place order' }), 2200);
+      await d.caption('Placed: it now shows as waiting for delivery', 2200);
+
+      await d.click(page.getByRole('link', { name: 'Ordering' }).first(), 1200);
+      await d.caption('This order has glass for a booked job');
+      await d.click(page.getByTestId('order-row').filter({ hasText: 'Prairie Glass Distributors' }), 1800);
+      await d.show(page.getByRole('link', { name: /For job #/ }), 2200);
+      await d.top();
+      await d.caption('When the box arrives, enter what came in');
+      await d.click(page.getByRole('button', { name: 'Receive delivery' }), 1200);
+      await d.type(page.locator('#rcv-qty-1'), '1');
+      await d.type(page.locator('#rcv-note'), 'Packing slip 55120');
+      await d.click(page.getByRole('button', { name: 'Receive into stock' }), 1800);
+      await d.caption('Part received: what is missing stays on order until it arrives', 1500);
+      await d.show(page.getByTestId('order-delivery').first(), 2500);
+
+      await d.caption('The windshields are in stock straight away, at the order’s cost');
+      await d.click(page.getByTestId('order-line').first().getByRole('link').first(), 1800);
+      await d.show(page.getByRole('link', { name: 'Order #1' }).first(), 3000);
+
+      await page.goBack();
+      await sleep(1500);
+      await d.caption('And the job shows its glass has arrived — technicians see this too, without costs');
+      await d.click(page.getByRole('link', { name: /For job #/ }), 1800);
+      await d.show(page.getByText('Parts on order'), 3500);
+      await d.caption('', 300);
+    },
+  },
+
+  // ───────── Milestone 9: activity log and restore (23 Dec 2026)
+  activity: {
+    title: 'Activity log and deleted items',
+    milestone: 9,
+    /** Some history to look at: the seed writes none. */
+    async prepare() {
+      const manager = await apiAs('manager.nisku@example.com');
+      const [jobA, jobB] = (await ok(await manager.get('/api/jobs?status=SCHEDULED'), 'jobs')).items;
+      await ok(await manager.post(`/api/jobs/${jobA.id}/status`, { data: { to: 'IN_PROGRESS' } }), 'start job');
+      const list = await ok(await manager.get('/api/customers?type=RETAIL'), 'customers');
+      const customers = list.items ?? list;
+      await ok(await manager.patch(`/api/customers/${customers[0].id}`, { data: { phone: '780-555-0144' } }), 'phone');
+
+      const ipad = await apiAs('ipad.nisku@example.com');
+      const people = await ok(await ipad.get('/api/auth/device/users'), 'device users');
+      const tech = people.find((p) => p.name.startsWith('Tara')) ?? people[0];
+      await ok(await ipad.post('/api/auth/device/unlock', { data: { userId: tech.id, pin: '1111' } }), 'unlock');
+      await ok(await ipad.post(`/api/jobs/${jobA.id}/notes`, { data: { body: 'Moulding clips cracked, used a new set' } }), 'ipad note');
+      await ok(await ipad.post('/api/auth/device/lock'), 'lock');
+
+      const note = await ok(await manager.post(`/api/jobs/${jobB.id}/notes`, { data: { body: 'Customer asked for a call before 9' } }), 'note');
+      await ok(await manager.delete(`/api/jobs/${jobB.id}/notes/${note.id}`), 'delete note');
+      await Promise.all([manager.dispose(), ipad.dispose()]);
+      return { job: jobA, customer: customers[1] };
+    },
+    async run(page, d, { job, customer }) {
+      await d.login('owner@example.com');
+      await d.caption('The Activity log: who changed what, and when', 1500);
+      await d.click(d.nav('Settings'), 1300);
+      await d.click(page.getByRole('link', { name: /Activity log/ }), 1500);
+      await d.caption('Every change, newest first, with a link to the record', 3000);
+
+      await d.caption('Filter by person — including what a technician did on the shop iPad');
+      await d.select(page.getByLabel('Person'), 'Tara Technician');
+      await sleep(1800);
+      await d.select(page.getByLabel('Person'), 'Everyone');
+      await d.caption('…or by kind of record, action and dates');
+      await d.select(page.getByLabel('Record'), 'Job');
+      await d.click(page.getByRole('button', { name: /change/ }).first(), 2600);
+      await d.click(page.getByRole('button', { name: 'Clear filters' }), 1000);
+      await d.caption('Any view can be downloaded as a spreadsheet');
+      await d.point(page.getByRole('link', { name: 'Download CSV' }));
+      await sleep(2200);
+
+      await d.caption('From a job, “Every change” opens its full history');
+      await page.goto(`${BASE}/jobs/${job.id}`);
+      await sleep(1500);
+      await d.click(page.getByRole('link', { name: 'Every change' }), 1800);
+      await d.caption(`History of job #${job.number}`, 3000);
+
+      await d.caption('Deleted something by mistake? It can be brought back');
+      await page.goto(`${BASE}/customers/${customer.id}`);
+      await sleep(1500);
+      await d.click(page.getByRole('button', { name: 'Delete', exact: true }), 1600);
+      await d.click(d.nav('Settings'), 1200);
+      await d.click(page.getByRole('link', { name: /Deleted items/ }), 1600);
+      await d.caption('Settings → Deleted items: everything deleted, and who deleted it', 2600);
+      await d.type(page.getByLabel('Search deleted items'), customer.displayName.split(' ').pop());
+      await d.click(page.getByRole('button', { name: `Restore ${customer.displayName}` }), 1500);
+      await d.caption('Restored in one tap', 1800);
+
+      await page.goto(`${BASE}/customers/${customer.id}`);
+      await sleep(1300);
+      await d.caption('And the customer’s history shows who deleted and restored it');
+      await d.click(page.getByRole('link', { name: 'Activity' }), 3500);
+      await d.caption('', 300);
+    },
+  },
+};

@@ -8,7 +8,8 @@
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "test": "echo \"web: no unit tests yet (see e2e)\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo:record": "node demo/record.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "6.1.22",
