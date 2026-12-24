@@ -78,6 +78,8 @@ export function CustomerForm({ initial, onDone }: { initial?: CustomerDto; onDon
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Opened in a dialog inside the job form: React passes events up through portals.
+    e.stopPropagation();
     const { paymentTerms, ...rest } = f;
     const parsed = customerCreateSchema.safeParse({
       ...rest,

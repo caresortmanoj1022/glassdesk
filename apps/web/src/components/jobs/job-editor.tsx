@@ -19,12 +19,15 @@ import { Building2, Package, Plus, Search, Trash2, User, Wrench, X } from 'lucid
 import { useEffect, useMemo, useState } from 'react';
 import { centsToInput, useCatalogItems, usePriceLevels, useTaxRates } from '@/components/catalog/use-catalog';
 import { useCalendarStaff } from '@/components/calendar/use-calendar';
+import { CustomerForm } from '@/components/customers/customer-form';
 import { useCustomer, useCustomers } from '@/components/customers/use-customers';
+import { VehicleForm } from '@/components/customers/vehicle-form';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, CardBody, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
-import { useLocations, useMe } from '@/lib/queries';
+import { useCan, useLocations, useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { useJobMutation } from './use-jobs';
 
@@ -134,7 +137,7 @@ function safeCents(p: string): number | null {
 
 // ───────────── Customer picker
 
-function CustomerPicker({ onPick }: { onPick: (id: string) => void }) {
+function CustomerPicker({ onPick, onNew }: { onPick: (id: string) => void; onNew?: () => void }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -174,8 +177,15 @@ function CustomerPicker({ onPick }: { onPick: (id: string) => void }) {
               </span>
             </button>
           ))}
-          {results.isSuccess && rows.length === 0 && <p className="px-3 py-3 text-sm text-muted">No customers match. Add them under Customers first.</p>}
+          {results.isSuccess && rows.length === 0 && (
+            <p className="px-3 py-3 text-sm text-muted">{onNew ? 'No customers match.' : 'No customers match. Add them under Customers first.'}</p>
+          )}
         </div>
+      )}
+      {onNew && (
+        <Button variant="secondary" className="self-start" onClick={onNew}>
+          <Plus /> New customer
+        </Button>
       )}
     </div>
   );
@@ -254,6 +264,8 @@ export function JobEditor({
     job ? fromJob(job, zoneFor(job.locationId)) : emptyForm(draft, firstLocation),
   );
   const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState<'customer' | 'vehicle' | null>(null);
+  const canAddCustomers = useCan('customers.write');
   const [error, setError] = useState<string | null>(null);
   const customer = useCustomer(f.customerId);
   const c = f.customerId ? customer.data : undefined;
@@ -383,7 +395,10 @@ export function JobEditor({
         </CardHeader>
         <CardBody className="flex flex-col gap-4">
           {!f.customerId ? (
-            <CustomerPicker onPick={(id) => setF({ ...f, customerId: id, vehicleId: '', priceTierId: '', customerGstNumber: '' })} />
+            <CustomerPicker
+              onPick={(id) => setF({ ...f, customerId: id, vehicleId: '', priceTierId: '', customerGstNumber: '' })}
+              onNew={canAddCustomers ? () => setAdding('customer') : undefined}
+            />
           ) : (
             <div className="flex items-center gap-3 rounded-lg bg-surface-2 px-4 py-3">
               {c?.type === 'BUSINESS' ? <Building2 className="size-5 text-muted" /> : <User className="size-5 text-muted" />}
@@ -404,17 +419,28 @@ export function JobEditor({
           )}
           {c && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Vehicle" htmlFor="job-vehicle" hint={c.vehicles.length ? undefined : 'Add vehicles on the customer page'}>
-                <Select id="job-vehicle" value={f.vehicleId} onChange={(e) => setF({ ...f, vehicleId: e.target.value })}>
-                  <option value="">No vehicle</option>
-                  {c.vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {vehicleLabel(v)}
-                      {v.licensePlate ? ` · ${v.licensePlate}` : ''}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <div className="flex flex-col gap-2">
+                <Field
+                  label="Vehicle"
+                  htmlFor="job-vehicle"
+                  hint={c.vehicles.length || canAddCustomers ? undefined : 'Add vehicles on the customer page'}
+                >
+                  <Select id="job-vehicle" value={f.vehicleId} onChange={(e) => setF({ ...f, vehicleId: e.target.value })}>
+                    <option value="">No vehicle</option>
+                    {c.vehicles.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {vehicleLabel(v)}
+                        {v.licensePlate ? ` · ${v.licensePlate}` : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                {canAddCustomers && (
+                  <Button variant="ghost" size="sm" className="self-start" onClick={() => setAdding('vehicle')}>
+                    <Plus /> Add vehicle
+                  </Button>
+                )}
+              </div>
               <Field label="Price level" htmlFor="job-tier">
                 <Select id="job-tier" value={f.priceTierId} onChange={(e) => setF({ ...f, priceTierId: e.target.value })}>
                   <option value="">Default</option>
@@ -608,6 +634,32 @@ export function JobEditor({
           {save.isPending ? 'Saving…' : job ? 'Save changes' : 'Create job'}
         </Button>
       </div>
+
+      <Dialog open={adding === 'customer'} onOpenChange={(o) => !o && setAdding(null)}>
+        {adding === 'customer' && (
+          <DialogContent title="New customer" className="sm:max-w-2xl">
+            <CustomerForm
+              onDone={(created) => {
+                setF((s) => ({ ...s, customerId: created.id, vehicleId: '', priceTierId: '', customerGstNumber: '' }));
+                setAdding(null);
+              }}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
+      <Dialog open={adding === 'vehicle'} onOpenChange={(o) => !o && setAdding(null)}>
+        {adding === 'vehicle' && f.customerId && (
+          <DialogContent title="Add vehicle">
+            <VehicleForm
+              customerId={f.customerId}
+              onDone={(created) => {
+                setF((s) => ({ ...s, vehicleId: created.id }));
+                setAdding(null);
+              }}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
     </form>
   );
 }

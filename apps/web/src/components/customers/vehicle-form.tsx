@@ -17,7 +17,7 @@ export function VehicleForm({
 }: {
   customerId: string;
   initial?: VehicleDto;
-  onDone: () => void;
+  onDone: (vehicle: VehicleDto) => void;
 }) {
   const [f, setF] = useState<FormState>({
     year: initial?.year ? String(initial.year) : '',
@@ -32,14 +32,16 @@ export function VehicleForm({
   const [error, setError] = useState<string | null>(null);
   const save = useCustomerMutation((body: object) =>
     initial
-      ? api.put(`/customers/${customerId}/vehicles/${initial.id}`, body)
-      : api.post(`/customers/${customerId}/vehicles`, body),
+      ? api.put<VehicleDto>(`/customers/${customerId}/vehicles/${initial.id}`, body)
+      : api.post<VehicleDto>(`/customers/${customerId}/vehicles`, body),
   );
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const vinLength = f.vin.replace(/[\s-]/g, '').length;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Opened in a dialog inside the job form: React passes events up through portals.
+    e.stopPropagation();
     const parsed = vehicleCreateSchema.safeParse({ ...f, year: f.year ? Number(f.year) : null });
     if (!parsed.success) return setError(parsed.error.issues.map((i) => i.message).join('. '));
     setError(null);
