@@ -21,6 +21,7 @@ import {
   useQuickBooksLocations,
   useSetQuickBooksMode,
 } from '@/components/quickbooks/use-quickbooks';
+import { SendingCard, SyncLog } from '@/components/quickbooks/sending';
 import { when } from '@/components/stock/count-status';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
@@ -104,10 +105,12 @@ function QuickBooksSettings() {
             ) : (
               <PerShop status={data} onError={setError} />
             )}
-            <p className="text-sm text-muted">
-              Sending records to QuickBooks starts in the next update. Connecting now only checks the sign-in and
-              lets you tag each shop.
-            </p>
+            {data.connections.length > 0 && (
+              <>
+                <SendingCard status={data} onError={setError} />
+                <SyncLog status={data} />
+              </>
+            )}
           </>
         )}
       </div>
@@ -269,7 +272,9 @@ function ConnectionRow({
   if (!connection) {
     return (
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted">Not connected.</p>
+        <p className="text-sm text-muted">
+          {configured ? 'Not connected.' : 'Not connected. Connecting is off until the QuickBooks app keys are added.'}
+        </p>
         <Button onClick={start} disabled={!configured || busy}>
           <Link2 /> {busy ? 'Opening QuickBooks…' : 'Connect QuickBooks'}
         </Button>

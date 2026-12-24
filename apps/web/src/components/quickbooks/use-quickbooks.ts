@@ -1,19 +1,59 @@
 import type {
+  QuickBooksPreferencesInput,
+  QuickBooksSyncPageDto,
+  QuickBooksSyncStatus,
   QuickBooksConnectStartDto,
   QuickBooksLocationOptionDto,
   QuickBooksMode,
   QuickBooksStatusDto,
 } from '@glassdesk/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 const keys = {
   status: ['quickbooks'] as const,
   locations: ['quickbooks', 'locations'] as const,
+  syncs: (status: QuickBooksSyncStatus | '') => ['quickbooks', 'syncs', status] as const,
 };
 
+/** The sync log, newest first, page by page. Refreshes while things are waiting. */
+export function useQuickBooksSyncs(status: QuickBooksSyncStatus | '', live: boolean) {
+  return useInfiniteQuery({
+    queryKey: keys.syncs(status),
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ limit: '25' });
+      if (status) p.set('status', status);
+      if (pageParam) p.set('cursor', pageParam);
+      return api.get<QuickBooksSyncPageDto>(`/quickbooks/syncs?${p}`);
+    },
+    initialPageParam: '' as string,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 10_000 : false,
+  });
+}
+
+export function useRetrySync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/quickbooks/syncs/${id}/retry`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.status }),
+  });
+}
+
+export function useSetQuickBooksPreferences() {
+  return useStatusMutation((input: QuickBooksPreferencesInput) =>
+    api.put<QuickBooksStatusDto>('/quickbooks/preferences', input),
+  );
+}
+
 export function useQuickBooks() {
-  return useQuery({ queryKey: keys.status, queryFn: () => api.get<QuickBooksStatusDto>('/quickbooks') });
+  return useQuery({
+    queryKey: keys.status,
+    queryFn: () => api.get<QuickBooksStatusDto>('/quickbooks'),
+    // Keep the waiting / failed counts current while something is on its way.
+    refetchInterval: (q) => (q.state.data?.pending ? 10_000 : false),
+  });
 }
 
 /** Locations set up inside the connected QuickBooks company. */
