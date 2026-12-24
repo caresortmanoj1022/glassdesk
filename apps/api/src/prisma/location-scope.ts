@@ -142,8 +142,15 @@ export const SCOPES: Partial<Record<Prisma.ModelName, ScopeDef>> = {
     create: { kind: 'parent', field: 'transferId', parent: 'StockTransfer' },
     appendOnly: true,
   },
-  // Business-wide connection (locationId null) only for those who see every location.
-  QuickBooksConnection: { basis: 'permitted', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'allOnly' } },
+  // A shop's own connection, plus the business-wide one (locationId null): an invoice issued at
+  // Nisku must find the company it goes to. Tokens are encrypted; the endpoints are owner-only.
+  QuickBooksConnection: {
+    basis: 'permitted',
+    where: (ids) => ({ OR: [{ locationId: null }, { locationId: inIds(ids) }] }),
+    create: { kind: 'allOnly' },
+  },
+  // The QuickBooks sync log. Customers and items (no location) only for those who see every location.
+  QuickBooksSync: { basis: 'active', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'column', field: 'locationId' } },
   PurchaseOrder: { basis: 'active', where: (ids) => ({ locationId: inIds(ids) }), create: { kind: 'column', field: 'locationId' } },
   PurchaseOrderLine: {
     basis: 'active',
@@ -167,6 +174,8 @@ export const GLOBAL_MODELS: ReadonlySet<string> = new Set<Prisma.ModelName>([
   'CatalogItemPrice',
   'Supplier',
   'SupplierPart',
+  // Which QuickBooks record each GlassDesk record became; holds ids only.
+  'QuickBooksLink',
 ]);
 
 const READ_WHERE_OPS = new Set([

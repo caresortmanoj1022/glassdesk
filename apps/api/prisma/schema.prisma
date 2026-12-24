@@ -14,25 +14,29 @@ datasource db {
 // ───────────────────────── 1. Business, locations, users, auth, audit
 
 model BusinessSettings {
-  id                      Int            @id @default(1)
-  legalName               String         @map("legal_name")
-  displayName             String         @map("display_name")
-  gstNumber               String?        @map("gst_number")
+  id                      Int               @id @default(1)
+  legalName               String            @map("legal_name")
+  displayName             String            @map("display_name")
+  gstNumber               String?           @map("gst_number")
   phone                   String?
   email                   String?
-  addressLine1            String?        @map("address_line1")
-  addressLine2            String?        @map("address_line2")
+  addressLine1            String?           @map("address_line1")
+  addressLine2            String?           @map("address_line2")
   city                    String?
-  province                String         @default("AB")
-  postalCode              String?        @map("postal_code")
-  currency                String         @default("CAD")
-  timezone                String         @default("America/Edmonton")
-  defaultPaymentTermsDays Int            @default(30) @map("default_payment_terms_days")
-  defaultDisclaimerId     String?        @map("default_disclaimer_id") @db.Uuid
-  defaultDisclaimer       Disclaimer?    @relation(fields: [defaultDisclaimerId], references: [id])
+  province                String            @default("AB")
+  postalCode              String?           @map("postal_code")
+  currency                String            @default("CAD")
+  timezone                String            @default("America/Edmonton")
+  defaultPaymentTermsDays Int               @default(30) @map("default_payment_terms_days")
+  defaultDisclaimerId     String?           @map("default_disclaimer_id") @db.Uuid
+  defaultDisclaimer       Disclaimer?       @relation(fields: [defaultDisclaimerId], references: [id])
   /// One QuickBooks company for all shops, or one per shop
-  quickbooksMode          QuickBooksMode @default(ONE_COMPANY) @map("quickbooks_mode")
-  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  quickbooksMode          QuickBooksMode    @default(ONE_COMPANY) @map("quickbooks_mode")
+  /// Retail customers each as a QuickBooks customer, or all under one "Walk-in customers"
+  quickbooksWalkIns       QuickBooksWalkIns @default(EACH) @map("quickbooks_walk_ins")
+  /// Invoices and payments dated before this day are never sent (set when first connected)
+  quickbooksStartDate     DateTime?         @map("quickbooks_start_date") @db.Date
+  updatedAt               DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("business_settings")
 }
@@ -66,6 +70,7 @@ model Location {
 
   members              UserLocation[]
   quickbooksConnection QuickBooksConnection?
+  quickbooksSyncs      QuickBooksSync[]
   jobs                 Job[]
   invoices             Invoice[]
   payments             Payment[]
@@ -901,9 +906,79 @@ model QuickBooksConnection {
   refreshTokenExpiresAt DateTime                   @map("refresh_token_expires_at") @db.Timestamptz(3)
   status                QuickBooksConnectionStatus @default(CONNECTED)
   lastError             String?                    @map("last_error")
+  /// Income account new price list items are created with in QuickBooks (picked automatically, owner can change)
+  incomeAccountId       String?                    @map("income_account_id")
+  /// GlassDesk tax code (e.g. "GST", plus "EXEMPT") -> QuickBooks TaxCode id
+  taxCodeMap            Json?                      @map("tax_code_map")
   connectedById         String                     @map("connected_by_id") @db.Uuid
   connectedAt           DateTime                   @default(now()) @map("connected_at") @db.Timestamptz(3)
   updatedAt             DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("quickbooks_connections")
+}
+
+enum QuickBooksWalkIns {
+  /// Each retail customer becomes a QuickBooks customer
+  EACH
+  /// All retail sales go to one "Walk-in customers" customer
+  GROUPED
+
+  @@map("quickbooks_walk_ins")
+}
+
+enum QuickBooksSyncStatus {
+  PENDING
+  SENT
+  FAILED
+  /// Not sent on purpose (dated before the start date, or nothing to do)
+  SKIPPED
+
+  @@map("quickbooks_sync_status")
+}
+
+/// Which QuickBooks record a GlassDesk record became, per QuickBooks company (realm).
+/// Keyed by realm, so reconnecting the same company never creates duplicates.
+model QuickBooksLink {
+  id         String   @id @default(uuid()) @db.Uuid
+  realmId    String   @map("realm_id")
+  /// Customer, CatalogItem, Invoice, Payment, or WalkIns (entityId "all")
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  qboId      String   @map("qbo_id")
+  /// QuickBooks' version number, needed to update or void the record
+  syncToken  String?  @map("sync_token")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([realmId, entityType, entityId])
+  @@map("quickbooks_links")
+}
+
+/// The sync log: one row per thing to send to QuickBooks. The queue works through PENDING rows.
+model QuickBooksSync {
+  id         String               @id @default(uuid()) @db.Uuid
+  realmId    String               @map("realm_id")
+  /// Shop the record belongs to; null for customers and price list items
+  locationId String?              @map("location_id") @db.Uuid
+  location   Location?            @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  /// Invoice or Payment
+  entityType String               @map("entity_type")
+  entityId   String               @map("entity_id")
+  /// send | void
+  action     String
+  /// "Invoice #57", "Payment from Riverbend Truck Centre"
+  label      String
+  status     QuickBooksSyncStatus @default(PENDING)
+  attempts   Int                  @default(0)
+  lastError  String?              @map("last_error")
+  qboId      String?              @map("qbo_id")
+  /// Sent, but worth a look (e.g. QuickBooks' total differs from ours)
+  warning    String?
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sentAt     DateTime?            @map("sent_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([entityType, entityId])
+  @@map("quickbooks_syncs")
 }

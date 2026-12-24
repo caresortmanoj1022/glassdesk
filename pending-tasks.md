@@ -113,8 +113,12 @@ Material from the client:
 ## Milestone 8: QuickBooks (weeks 12–13)
 - [x] QuickBooks Online Canada connection (OAuth): owner chooses one company for all shops (each shop tagged with a QuickBooks Location) or one company per shop; tokens encrypted, refreshed, "connect again" when Intuit refuses them; disconnect revokes
 - [ ] Intuit developer app with a Canadian sandbox company, and its keys in .env (QUICKBOOKS_* in .env.example), to try a real connection
-- [ ] BullMQ sync of customers, items, invoices, payments and bills, tagged by location
-- [ ] Sync log, retry, error screen
+- [x] BullMQ sync of invoices and payments (with the customers and items they need), tagged by location: sent a few seconds after saving; voids follow; payments wait for their invoices; re-sent when applied to more invoices
+- [x] Owner settings: walk-ins as their own QuickBooks customers or grouped under "Walk-in customers"; "send from" date (set on first connect)
+- [x] Sync log on Settings → QuickBooks: waiting / failed counts, QuickBooks' own error text, "Try again"; existing QuickBooks customers and items with the same name are linked, not copied; warning when QuickBooks' total differs
+- [ ] Supplier bills from deliveries received on purchase orders
+- [ ] Choose the income account and tax codes by hand (today: picked automatically, "Sales…" account, tax codes by name)
+- [ ] Try it against a real Intuit sandbox company
 
 ## Milestone 9: Data transfer and reports (week 14)
 - [ ] Import about 1,850 historical jobs and customers from CSV, keeping their numbers

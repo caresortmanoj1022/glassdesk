@@ -12,6 +12,7 @@ import {
   type PaymentVoidInput,
 } from '@glassdesk/shared';
 import { AuditModule } from '../audit/audit.module';
+import { QuickBooksModule } from '../quickbooks/quickbooks.controller';
 import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -54,5 +55,5 @@ export class PaymentsController {
   }
 }
 
-@Module({ imports: [AuditModule], controllers: [PaymentsController], providers: [PaymentsService] })
+@Module({ imports: [AuditModule, QuickBooksModule], controllers: [PaymentsController], providers: [PaymentsService] })
 export class PaymentsModule {}

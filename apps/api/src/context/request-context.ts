@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Permission, Role } from '@glassdesk/shared';
+import { ROLE_PERMISSIONS, type Permission, type Role } from '@glassdesk/shared';
 
 export type LocationIds = readonly string[] | 'ALL';
 
@@ -47,4 +47,27 @@ export function requireAuth(): AuthContext {
   const auth = currentAuth();
   if (!auth) throw new Error('No authenticated request context');
   return auth;
+}
+
+/** Stands in for "no person" in background work. Matches no user. */
+export const BACKGROUND_USER_ID = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * Background work (the QuickBooks queue) has no request. It sees every location with owner
+ * permissions, so it still goes through the scoped client instead of `prisma.system`. It is no
+ * person, so it must not write audit entries; its own log (the QuickBooks sync log) is the record.
+ */
+export function runAsBackground<T>(job: string, fn: () => Promise<T>): Promise<T> {
+  const auth: AuthContext = {
+    sessionId: `background:${job}`,
+    userId: BACKGROUND_USER_ID,
+    actingUserId: null,
+    role: 'OWNER',
+    effectiveRole: 'OWNER',
+    permissions: ROLE_PERMISSIONS.OWNER,
+    permittedLocationIds: 'ALL',
+    activeLocationId: null,
+    scopeLocationIds: 'ALL',
+  };
+  return runWithContext({ requestId: `background:${job}`, auth }, async () => await fn());
 }

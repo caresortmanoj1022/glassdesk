@@ -5,8 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { APP_CONFIG } from '@glassdesk/shared';
 import type {
   QuickBooksCallbackError,
+  QuickBooksPreferencesInput,
+  QuickBooksSyncDto,
+  QuickBooksSyncPageDto,
+  QuickBooksSyncQuery,
   QuickBooksConnectInput,
   QuickBooksConnectStartDto,
   QuickBooksConnectionDto,
@@ -21,10 +26,12 @@ import { Prisma, type QuickBooksConnection } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { QuickBooksAuthError, QuickBooksClient } from './quickbooks.client';
+import { BUSINESS_SCOPE, QuickBooksAuthError, QuickBooksClient } from './quickbooks.client';
+import { QuickBooksQueue } from './quickbooks.queue';
 
-/** `scope` of the connection in ONE_COMPANY mode. */
-export const BUSINESS_SCOPE = 'business';
+/** Today (YYYY-MM-DD) in the business's time zone. */
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: APP_CONFIG.defaultTimezone }).format(new Date());
+
 /** How long the owner has to finish signing in at Intuit. */
 const STATE_TTL_MS = 15 * 60_000;
 /** Refresh the access token when it has less than this left (they last an hour). */
@@ -60,13 +67,16 @@ export class QuickBooksService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly client: QuickBooksClient,
+    private readonly queue: QuickBooksQueue,
   ) {}
 
   async status(): Promise<QuickBooksStatusDto> {
-    const [settings, connections, shops] = await Promise.all([
+    const [settings, connections, shops, pending, failed] = await Promise.all([
       this.settings(),
       this.prisma.db.quickBooksConnection.findMany({ orderBy: { connectedAt: 'asc' } }),
       this.prisma.db.location.findMany({ where: { deletedAt: null }, orderBy: { name: 'asc' } }),
+      this.prisma.db.quickBooksSync.count({ where: { status: 'PENDING' } }),
+      this.prisma.db.quickBooksSync.count({ where: { status: 'FAILED' } }),
     ]);
     const people = await this.prisma.db.user.findMany({
       where: { id: { in: [...new Set(connections.map((c) => c.connectedById))] } },
@@ -77,6 +87,10 @@ export class QuickBooksService {
       configured: this.client.configured,
       environment: this.client.environment,
       mode: settings.quickbooksMode,
+      walkIns: settings.quickbooksWalkIns,
+      startDate: settings.quickbooksStartDate?.toISOString().slice(0, 10) ?? null,
+      pending,
+      failed,
       connections: connections.map((c) => toDto(c, nameOf.get(c.connectedById) ?? null)),
       shops: shops.map((l) => ({
         id: l.id,
@@ -204,6 +218,22 @@ export class QuickBooksService {
           after,
           locationId: state.loc,
         });
+        // Only what happens from the first connection on goes to QuickBooks, unless the owner says otherwise.
+        const settings = await tx.businessSettings.findUnique({ where: { id: 1 } });
+        if (settings && !settings.quickbooksStartDate) {
+          await tx.businessSettings.update({
+            where: { id: 1 },
+            data: { quickbooksStartDate: new Date(`${today()}T00:00:00Z`) },
+          });
+          await this.audit.record(tx, {
+            entityType: 'BusinessSettings',
+            entityId: '1',
+            action: 'quickbooks_preferences',
+            before: { quickbooksStartDate: null },
+            after: { quickbooksStartDate: today() },
+            locationId: null,
+          });
+        }
       });
     } catch (e) {
       // A second tab finishing at the same moment hits the unique realm or scope; the first one won.
@@ -212,6 +242,90 @@ export class QuickBooksService {
       throw e;
     }
     return `${SETTINGS_PATH}?connected=1`;
+  }
+
+  /** How walk-ins appear in QuickBooks, and from which day records are sent. */
+  async setPreferences(input: QuickBooksPreferencesInput): Promise<QuickBooksStatusDto> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const before = await tx.businessSettings.findUnique({ where: { id: 1 } });
+      if (!before) throw new NotFoundException('Business settings missing; run the seed');
+      const data = {
+        ...(input.walkIns ? { quickbooksWalkIns: input.walkIns } : {}),
+        ...(input.startDate ? { quickbooksStartDate: new Date(`${input.startDate}T00:00:00Z`) } : {}),
+      };
+      if (!Object.keys(data).length) return;
+      const after = await tx.businessSettings.update({ where: { id: 1 }, data });
+      await this.audit.record(tx, {
+        entityType: 'BusinessSettings',
+        entityId: '1',
+        action: 'quickbooks_preferences',
+        before: { quickbooksWalkIns: before.quickbooksWalkIns, quickbooksStartDate: before.quickbooksStartDate },
+        after: { quickbooksWalkIns: after.quickbooksWalkIns, quickbooksStartDate: after.quickbooksStartDate },
+        locationId: null,
+      });
+    });
+    return this.status();
+  }
+
+  /** The sync log, newest first. */
+  async syncLog(query: QuickBooksSyncQuery): Promise<QuickBooksSyncPageDto> {
+    const rows = await this.prisma.db.quickBooksSync.findMany({
+      where: query.status ? { status: query.status } : {},
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+    });
+    const page = rows.slice(0, query.limit);
+    const paymentIds = page.filter((r) => r.entityType === 'Payment').map((r) => r.entityId);
+    const payments = paymentIds.length
+      ? await this.prisma.db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, customerId: true } })
+      : [];
+    const customerOf = new Map(payments.map((p) => [p.id, p.customerId]));
+    const link = (r: (typeof page)[number]) =>
+      r.entityType === 'Invoice'
+        ? `/invoices/${r.entityId}`
+        : customerOf.has(r.entityId)
+          ? `/customers/${customerOf.get(r.entityId)}`
+          : null;
+    return {
+      items: page.map(
+        (r): QuickBooksSyncDto => ({
+          id: r.id,
+          entityType: r.entityType,
+          entityId: r.entityId,
+          label: r.label,
+          action: r.action,
+          status: r.status,
+          attempts: r.attempts,
+          lastError: r.lastError,
+          warning: r.warning,
+          locationId: r.locationId,
+          createdAt: r.createdAt.toISOString(),
+          sentAt: r.sentAt?.toISOString() ?? null,
+          link: link(r),
+        }),
+      ),
+      nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  /** Puts a failed row back in the queue, after someone fixed what QuickBooks complained about. */
+  async retry(id: string): Promise<void> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const before = await tx.quickBooksSync.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('Not found in the QuickBooks log');
+      if (before.status !== 'FAILED') throw new ConflictException('Only failed ones can be tried again.');
+      await tx.quickBooksSync.update({ where: { id }, data: { status: 'PENDING', lastError: null } });
+      await this.audit.record(tx, {
+        entityType: 'QuickBooksSync',
+        entityId: id,
+        action: 'retry',
+        before: { status: before.status, lastError: before.lastError },
+        after: { status: 'PENDING' },
+        locationId: before.locationId,
+      });
+    });
+    this.queue.enqueue(id, 0);
   }
 
   async disconnect(id: string): Promise<void> {

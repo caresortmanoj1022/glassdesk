@@ -13,6 +13,7 @@ import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
+import { QuickBooksOutbox } from '../quickbooks/quickbooks.queue';
 import { SequencesService } from '../sequences/sequences.service';
 
 const summaryInclude = {
@@ -87,6 +88,7 @@ export class InvoicesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
+    private readonly quickbooks: QuickBooksOutbox,
   ) {}
 
   async list(q: InvoiceListQuery): Promise<Paginated<InvoiceSummaryDto>> {
@@ -211,6 +213,14 @@ export class InvoicesService {
           data: { jobId: job.id, fromStatus: job.status, toStatus: 'INVOICED', reason: `Invoice #${number}`, changedById: by },
         });
         await this.audit.record(tx, { entityType: 'Invoice', entityId: invoice.id, action: 'create', after: invoice, locationId: job.locationId });
+        await this.quickbooks.record(tx, {
+          entityType: 'Invoice',
+          entityId: invoice.id,
+          action: 'send',
+          locationId: invoice.locationId,
+          label: `Invoice #${invoice.number} · ${invoice.billToName}`,
+          day: invoice.issueDate.toISOString().slice(0, 10),
+        });
         await this.audit.record(tx, {
           entityType: 'Job',
           entityId: job.id,
@@ -251,6 +261,14 @@ export class InvoicesService {
         before: { status: before.status },
         after: { status: row.status, voidReason: input.reason },
         locationId: before.locationId,
+      });
+      await this.quickbooks.record(tx, {
+        entityType: 'Invoice',
+        entityId: id,
+        action: 'void',
+        locationId: before.locationId,
+        label: `Void invoice #${before.number} · ${before.billToName}`,
+        day: before.issueDate.toISOString().slice(0, 10),
       });
       if (before.job.status === 'INVOICED') {
         const reason = `Invoice #${before.number} voided: ${input.reason}`;

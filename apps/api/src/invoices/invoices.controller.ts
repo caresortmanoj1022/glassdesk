@@ -10,6 +10,7 @@ import {
   type InvoiceVoidInput,
   type Paginated,
 } from '@glassdesk/shared';
+import { QuickBooksModule } from '../quickbooks/quickbooks.controller';
 import { AuditModule } from '../audit/audit.module';
 import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
@@ -63,7 +64,7 @@ export class InvoicesController {
 }
 
 @Module({
-  imports: [AuditModule, SequencesModule],
+  imports: [AuditModule, SequencesModule, QuickBooksModule],
   controllers: [InvoicesController],
   providers: [InvoicesService],
 })

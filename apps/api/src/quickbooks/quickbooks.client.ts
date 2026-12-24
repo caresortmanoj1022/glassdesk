@@ -13,6 +13,8 @@ const API_BASE: Record<QuickBooksEnvironment, string> = {
 /** QuickBooks Online API minor version; pins field behaviour. */
 export const QUICKBOOKS_MINOR_VERSION = '75';
 const SCOPE = 'com.intuit.quickbooks.accounting';
+/** `scope` of the connection in ONE_COMPANY mode. */
+export const BUSINESS_SCOPE = 'business';
 
 /** The one place that talks to the network. Tests replace `fetch`. */
 @Injectable()
@@ -40,6 +42,8 @@ export class QuickBooksApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** QuickBooks' error code, e.g. "6240" for a duplicate name. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = 'QuickBooksApiError';
@@ -152,7 +156,7 @@ export class QuickBooksClient {
       const message =
         [fault?.Message, fault?.Detail].filter(Boolean).join(': ') ||
         `QuickBooks error ${res.status}`;
-      throw new QuickBooksApiError(message, res.status);
+      throw new QuickBooksApiError(message, res.status, fault?.code);
     }
     return json;
   }

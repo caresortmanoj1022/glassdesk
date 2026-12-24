@@ -15,6 +15,11 @@ import {
   quickBooksConnectSchema,
   quickBooksLocationMapSchema,
   quickBooksModeUpdateSchema,
+  quickBooksPreferencesSchema,
+  quickBooksSyncQuerySchema,
+  type QuickBooksPreferencesInput,
+  type QuickBooksSyncPageDto,
+  type QuickBooksSyncQuery,
   type QuickBooksConnectInput,
   type QuickBooksConnectStartDto,
   type QuickBooksLocationMapInput,
@@ -28,6 +33,8 @@ import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { QuickBooksClient, QuickBooksHttp } from './quickbooks.client';
+import { QuickBooksOutbox, QuickBooksQueue } from './quickbooks.queue';
+import { QuickBooksSyncService } from './quickbooks.sync';
 import { QuickBooksService, type CallbackQuery } from './quickbooks.service';
 
 @Controller('quickbooks')
@@ -46,6 +53,29 @@ export class QuickBooksController {
     @Body(new ZodValidationPipe(quickBooksModeUpdateSchema)) body: QuickBooksModeUpdateInput,
   ): Promise<QuickBooksStatusDto> {
     return this.quickbooks.setMode(body);
+  }
+
+  @RequirePermission('quickbooks.manage')
+  @Put('preferences')
+  setPreferences(
+    @Body(new ZodValidationPipe(quickBooksPreferencesSchema)) body: QuickBooksPreferencesInput,
+  ): Promise<QuickBooksStatusDto> {
+    return this.quickbooks.setPreferences(body);
+  }
+
+  @RequirePermission('quickbooks.manage')
+  @Get('syncs')
+  syncs(
+    @Query(new ZodValidationPipe(quickBooksSyncQuerySchema)) query: QuickBooksSyncQuery,
+  ): Promise<QuickBooksSyncPageDto> {
+    return this.quickbooks.syncLog(query);
+  }
+
+  @RequirePermission('quickbooks.manage')
+  @Post('syncs/:id/retry')
+  @HttpCode(204)
+  retry(@Param('id', UuidPipe) id: string): Promise<void> {
+    return this.quickbooks.retry(id);
   }
 
   @RequirePermission('quickbooks.manage')
@@ -97,7 +127,14 @@ export class QuickBooksController {
 @Module({
   imports: [AuditModule],
   controllers: [QuickBooksController],
-  providers: [QuickBooksHttp, QuickBooksClient, QuickBooksService],
-  exports: [QuickBooksClient, QuickBooksService],
+  providers: [
+    QuickBooksHttp,
+    QuickBooksClient,
+    QuickBooksQueue,
+    QuickBooksOutbox,
+    QuickBooksService,
+    QuickBooksSyncService,
+  ],
+  exports: [QuickBooksClient, QuickBooksService, QuickBooksOutbox, QuickBooksSyncService],
 })
 export class QuickBooksModule {}

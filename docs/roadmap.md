@@ -12,7 +12,7 @@ Phases follow the brief's ten modules. Milestone numbers and weeks are from the 
 | 6 | Invoices and payments | 5 Invoices & payments | 7–8 | Built: invoices with PDF download, payments, statements (emailing invoices pending) |
 | 7 | Inventory | 6 Stock | 9–10 | Built: ledger, adjustments, low stock, jobs use parts, stock counts, transfers (client wants stock in use later) |
 | 8 | Purchasing | 7 Ordering | 11 | Built: suppliers, purchase orders linked to jobs, partial receiving into stock (Q7 still open) |
-| 9 | QuickBooks Online sync | 8 QuickBooks | 12–13 | Started: connection (one company or one per shop, chosen in Settings); sync not yet |
+| 9 | QuickBooks Online sync | 8 QuickBooks | 12–13 | Built: connection (one company or one per shop), invoices and payments sent by a queue, sync log with retry. Left: supplier bills, account/tax code choice, sandbox trial |
 | 10 | Activity log UI, restore, CSV export, reports, data migration | 9 Data transfer & reports | 14 | Started: CSV export, reports (sales, unpaid, stock value), activity log with filters and CSV, deleted items screen; CSV import waits for the client's data |
 | — | Client testing, parallel run, go-live | 10 Launch | 15 | — |
 

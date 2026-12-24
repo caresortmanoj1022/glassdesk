@@ -262,7 +262,7 @@ describe('scoped client (central location filter)', () => {
     expect(await prisma.system.purchaseOrderLine.count({ where: { orderId: poB!.id } })).toBe(1);
   });
 
-  it('shows a shop its own QuickBooks connection, the business-wide one only to those who see every shop', async () => {
+  it('shows a shop its own QuickBooks connection and the business-wide one, never another shop\'s', async () => {
     const conn = (scope: string, locationId: string | null) => ({
       scope,
       locationId,
@@ -280,8 +280,9 @@ describe('scoped client (central location filter)', () => {
       prisma.system.quickBooksConnection.create({ data: conn(fx.locB, fx.locB) }),
     ]);
     await asManagerA(async () => {
-      expect(await prisma.db.quickBooksConnection.findMany()).toEqual([expect.objectContaining({ locationId: fx.locA })]);
-      expect(await prisma.db.quickBooksConnection.findUnique({ where: { id: business.id } })).toBeNull();
+      const seen = await prisma.db.quickBooksConnection.findMany();
+      expect(seen.map((c) => c.locationId).sort()).toEqual([fx.locA, null].sort());
+      expect(await prisma.db.quickBooksConnection.findUnique({ where: { id: business.id } })).not.toBeNull();
       expect((await prisma.db.quickBooksConnection.deleteMany({ where: { id: shopB.id } })).count).toBe(0);
       await expect(
         prisma.db.quickBooksConnection.create({ data: { ...conn('other', fx.locA), realmId: 'r2' } }),
@@ -289,6 +290,19 @@ describe('scoped client (central location filter)', () => {
     });
     await asOwnerAll(async () => {
       expect(await prisma.db.quickBooksConnection.count()).toBe(3);
+    });
+  });
+
+  it('keeps the QuickBooks sync log per location', async () => {
+    const row = (locationId: string | null) => ({ realmId: 'r', locationId, entityType: 'Invoice', entityId: 'x', action: 'send', label: 'Invoice' });
+    await prisma.system.quickBooksSync.createMany({ data: [row(fx.locA), row(fx.locB), row(null)] });
+    await asManagerA(async () => {
+      expect(await prisma.db.quickBooksSync.findMany()).toEqual([expect.objectContaining({ locationId: fx.locA })]);
+      await expect(prisma.db.quickBooksSync.create({ data: row(fx.locB) })).rejects.toBeInstanceOf(LocationScopeError);
+      expect((await prisma.db.quickBooksSync.updateMany({ data: { status: 'SENT' } })).count).toBe(1);
+    });
+    await asOwnerAll(async () => {
+      expect(await prisma.db.quickBooksSync.count()).toBe(3);
     });
   });
 

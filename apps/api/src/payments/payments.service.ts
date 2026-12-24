@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  APP_CONFIG,
   PAYMENT_PAGE_SIZE,
   invoiceStatusFor,
   type Paginated,
@@ -14,6 +15,7 @@ import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Tx } from '../prisma/types';
+import { QuickBooksOutbox } from '../quickbooks/quickbooks.queue';
 
 const include = {
   location: { select: { code: true } },
@@ -48,7 +50,21 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly quickbooks: QuickBooksOutbox,
   ) {}
+
+  /** Queues the payment for QuickBooks (again, after it is applied to more invoices, or voided). */
+  private async toQuickBooks(tx: Tx, paymentId: string, action: 'send' | 'void'): Promise<void> {
+    const p = await tx.payment.findFirstOrThrow({ where: { id: paymentId }, include: { customer: { select: { displayName: true } } } });
+    await this.quickbooks.record(tx, {
+      entityType: 'Payment',
+      entityId: p.id,
+      action,
+      locationId: p.locationId,
+      label: `${action === 'void' ? 'Void payment' : 'Payment'} ${money(p.amountCents)} · ${p.customer.displayName}`,
+      day: new Intl.DateTimeFormat('en-CA', { timeZone: APP_CONFIG.defaultTimezone }).format(p.receivedAt),
+    });
+  }
 
   /**
    * Every allocation of these payments, including ones on invoices at locations this user
@@ -105,6 +121,7 @@ export class PaymentsService {
       });
       await this.audit.record(tx, { entityType: 'Payment', entityId: payment.id, action: 'create', after: { ...payment, allocations: input.allocations }, locationId });
       await this.allocate(tx, payment, input.allocations, by);
+      await this.toQuickBooks(tx, payment.id, 'send');
       return payment.id;
     });
     return this.get(id);
@@ -123,6 +140,7 @@ export class PaymentsService {
       const wanted = input.allocations.reduce((s, a) => s + a.amountCents, 0);
       if (wanted > left) throw new BadRequestException(`Only ${money(left)} of this payment is left to apply`);
       await this.allocate(tx, payment, input.allocations, by);
+      await this.toQuickBooks(tx, id, 'send');
     });
     return this.get(id);
   }
@@ -154,6 +172,7 @@ export class PaymentsService {
       for (const a of before.allocations) {
         await this.changePaid(tx, a.invoiceId, -a.amountCents, by, `Payment voided: ${input.reason}`);
       }
+      await this.toQuickBooks(tx, id, 'void');
     });
     return this.get(id);
   }

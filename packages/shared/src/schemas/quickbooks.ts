@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isoDaySchema } from './export';
 
 /**
  * QuickBooks Online (Canada).
@@ -60,6 +61,12 @@ export interface QuickBooksStatusDto {
   configured: boolean;
   environment: QuickBooksEnvironment;
   mode: QuickBooksMode;
+  walkIns: QuickBooksWalkIns;
+  /** Invoices and payments dated before this day (YYYY-MM-DD) are not sent. null = not connected yet. */
+  startDate: string | null;
+  /** Waiting to be sent, and failed (needs a look). */
+  pending: number;
+  failed: number;
   connections: QuickBooksConnectionDto[];
   shops: QuickBooksShopDto[];
 }
@@ -84,3 +91,70 @@ export const QUICKBOOKS_CALLBACK_ERRORS = {
   failed: 'QuickBooks did not accept the connection. Try again in a minute.',
 } as const;
 export type QuickBooksCallbackError = keyof typeof QUICKBOOKS_CALLBACK_ERRORS;
+
+// ───────── Sending records
+
+/** Retail customers in QuickBooks: each its own customer, or all under one "Walk-in customers". */
+export const QUICKBOOKS_WALK_INS = ['EACH', 'GROUPED'] as const;
+export type QuickBooksWalkIns = (typeof QUICKBOOKS_WALK_INS)[number];
+
+export const QUICKBOOKS_WALK_IN_LABELS: Record<QuickBooksWalkIns, string> = {
+  EACH: 'Each walk-in customer as their own QuickBooks customer',
+  GROUPED: 'All walk-in sales under one customer, "Walk-in customers"',
+};
+
+/** The name of the one QuickBooks customer all walk-ins go to when grouped. */
+export const QUICKBOOKS_WALK_IN_NAME = 'Walk-in customers';
+
+export const quickBooksPreferencesSchema = z
+  .object({
+    walkIns: z.enum(QUICKBOOKS_WALK_INS),
+    /** Nothing dated before this day is sent. */
+    startDate: isoDaySchema,
+  })
+  .partial();
+export type QuickBooksPreferencesInput = z.infer<typeof quickBooksPreferencesSchema>;
+
+export const QUICKBOOKS_SYNC_STATUSES = ['PENDING', 'SENT', 'FAILED', 'SKIPPED'] as const;
+export type QuickBooksSyncStatus = (typeof QUICKBOOKS_SYNC_STATUSES)[number];
+
+export const QUICKBOOKS_SYNC_STATUS_LABELS: Record<QuickBooksSyncStatus, string> = {
+  PENDING: 'Waiting',
+  SENT: 'Sent',
+  FAILED: 'Failed',
+  SKIPPED: 'Not sent',
+};
+
+export const quickBooksSyncQuerySchema = z.object({
+  status: z.enum(QUICKBOOKS_SYNC_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** Sync log id to continue after (newest first). */
+  cursor: z.string().uuid().optional(),
+});
+export type QuickBooksSyncQuery = z.infer<typeof quickBooksSyncQuerySchema>;
+
+export interface QuickBooksSyncDto {
+  id: string;
+  entityType: string;
+  entityId: string;
+  /** "Invoice #57 · Riverbend Truck Centre" */
+  label: string;
+  /** send | void */
+  action: string;
+  status: QuickBooksSyncStatus;
+  attempts: number;
+  /** QuickBooks' own words when it refused. */
+  lastError: string | null;
+  /** Sent, but worth a look. */
+  warning: string | null;
+  locationId: string | null;
+  createdAt: string;
+  sentAt: string | null;
+  /** The record in this app. */
+  link: string | null;
+}
+
+export interface QuickBooksSyncPageDto {
+  items: QuickBooksSyncDto[];
+  nextCursor: string | null;
+}
