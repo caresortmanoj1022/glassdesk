@@ -1,3 +1,4 @@
+/* global document, window -- page.evaluate callbacks run in the browser */
 /**
  * One scene per feature shown to the client. Each starts by signing in, so scenes can be joined
  * into one video (a day's work, or a whole milestone). Add a scene when a feature is finished.
@@ -5,6 +6,7 @@
  * Scenes run on a freshly built demo database (pnpm demo:db): they rely on the seed's data, and
  * some change it (deliveries, deletions), so rebuild before recording again.
  */
+import { startFakeQuickBooks, STANDIN_PORT } from './fake-quickbooks.mjs';
 import { apiAs, BASE, ok, sleep } from './lib.mjs';
 
 /** @type {Record<string, { title: string; milestone: number; prepare?: () => Promise<unknown>; run: (page: import('@playwright/test').Page, d: ReturnType<typeof import('./lib.mjs').director>, prepared?: any) => Promise<void> }>} */
@@ -156,6 +158,85 @@ export const SCENES = {
       await d.caption('Connect signs in to QuickBooks. Once connected, each shop is matched to its QuickBooks Location', 3500);
       await d.caption('Next: invoices, payments, customers and supplier bills sent to QuickBooks automatically', 3500);
       await d.caption('', 300);
+    },
+  },
+
+  // ───────── Milestone 8: QuickBooks sending (24 Dec 2026), against the local stand-in for QuickBooks.
+  // For reviewing the work, not for the client: start the app with QuickBooks keys (fake ones do) and
+  // QUICKBOOKS_STANDIN_URL=http://localhost:4555. The scene starts the stand-in itself.
+  'quickbooks-sync': {
+    title: 'QuickBooks sending (practice stand-in)',
+    milestone: 8,
+    async prepare() {
+      const server = await startFakeQuickBooks();
+      const manager = await apiAs('manager.nisku@example.com');
+      const list = await ok(await manager.get('/api/jobs?status=COMPLETED'), 'jobs');
+      let job;
+      for (const j of list.items ?? list) {
+        const full = await ok(await manager.get(`/api/jobs/${j.id}`), 'job');
+        if (full.canInvoice) {
+          job = full;
+          break;
+        }
+      }
+      await manager.dispose();
+      if (!job) throw new Error('No completed Nisku job ready to invoice; rebuild with pnpm demo:db');
+      return { server, job };
+    },
+    async run(page, d, { server, job }) {
+      try {
+        await d.login('owner@example.com');
+        await d.caption('QuickBooks sending, shown with a practice stand-in for QuickBooks (not the real one)', 3000);
+        await d.click(d.nav('Settings'), 1000);
+        await d.click(page.getByRole('link', { name: /QuickBooks/ }), 1500);
+        await d.caption('Connect: the owner signs in to QuickBooks and allows access', 1200);
+        await d.click(page.getByRole('button', { name: 'Connect QuickBooks' }), 2200);
+        await d.caption('(The stand-in plays the QuickBooks sign-in page)', 1500);
+        await d.click(page.getByRole('link', { name: 'Allow' }), 1500);
+        await page.waitForURL(/connected=1/);
+        await d.caption('Connected. Each shop is tagged with its QuickBooks Location', 1500);
+        await d.select(page.getByLabel('Leduc', { exact: true }), 'Leduc');
+        await d.select(page.getByLabel('Nisku', { exact: true }), 'Nisku');
+        await d.caption('Walk-in customers: each their own QuickBooks customer, or grouped under one', 1500);
+        await d.show(page.getByRole('heading', { name: 'What is sent' }), 3500);
+
+        await d.caption(`Job #${job.number} is done: create its invoice as usual`);
+        await page.goto(`${BASE}/jobs/${job.id}`);
+        await sleep(1500);
+        page.once('dialog', (dialog) => dialog.accept());
+        await d.click(page.getByRole('button', { name: 'Create invoice' }), 1000);
+        await page.waitForURL(/\/invoices\//);
+        await sleep(1500);
+        await d.caption('The customer pays by cheque: record the payment', 1000);
+        await d.click(page.getByRole('button', { name: 'Record payment' }), 1200);
+        await d.select(page.getByLabel('Method'), 'Cheque');
+        await d.type(page.getByLabel('Reference (optional)'), '10452');
+        const at = page.getByLabel('Received at');
+        if (await at.isVisible()) await d.select(at, 'Nisku');
+        await d.click(page.getByRole('button', { name: 'Save payment' }), 1500);
+        await d.caption('Nothing else to do: both go to QuickBooks by themselves, a few seconds later', 3500);
+
+        await d.click(d.nav('Settings'), 800);
+        await d.click(page.getByRole('link', { name: /QuickBooks/ }), 1200);
+        const sent = page.getByTestId('sync-row').filter({ hasText: 'Sent' });
+        for (let i = 0; i < 15 && (await sent.count()) < 2; i += 1) {
+          await sleep(2000);
+          await page.reload();
+        }
+        await sleep(800);
+        await page.getByRole('heading', { name: 'Sent to QuickBooks' }).scrollIntoViewIfNeeded();
+        await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
+        await d.caption('The log on the QuickBooks page: invoice and payment sent', 5000);
+
+        await page.goto(`http://localhost:${STANDIN_PORT}/`);
+        // Captions are kept per site, so set it again here.
+        await d.caption('And this is what QuickBooks received: customer, item, GST, the Nisku location, the payment', 5000);
+        await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
+        await sleep(3500);
+        await d.caption('', 300);
+      } finally {
+        server.close();
+      }
     },
   },
 

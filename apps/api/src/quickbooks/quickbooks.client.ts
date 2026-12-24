@@ -3,13 +3,32 @@ import type { QuickBooksEnvironment } from '@glassdesk/shared';
 import { env } from '../config/env';
 import { QuickBooksCrypto } from './quickbooks.crypto';
 
-const AUTHORIZE_URL = 'https://appcenter.intuit.com/connect/oauth2';
-const TOKEN_URL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';
-const REVOKE_URL = 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke';
-const API_BASE: Record<QuickBooksEnvironment, string> = {
-  sandbox: 'https://sandbox-quickbooks.api.intuit.com',
-  production: 'https://quickbooks.api.intuit.com',
+const INTUIT = {
+  authorize: 'https://appcenter.intuit.com/connect/oauth2',
+  token: 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer',
+  revoke: 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke',
+  api: {
+    sandbox: 'https://sandbox-quickbooks.api.intuit.com',
+    production: 'https://quickbooks.api.intuit.com',
+  } as Record<QuickBooksEnvironment, string>,
 };
+
+/**
+ * Intuit's addresses, or a local stand-in's (QUICKBOOKS_STANDIN_URL, for demo videos without an
+ * Intuit account; see apps/web/demo/fake-quickbooks.mjs). Never with the production environment.
+ */
+function urls(environment: QuickBooksEnvironment) {
+  const standIn = env().QUICKBOOKS_STANDIN_URL.replace(/\/$/, '');
+  if (standIn && environment !== 'production') {
+    return {
+      authorize: `${standIn}/connect/oauth2`,
+      token: `${standIn}/oauth2/v1/tokens/bearer`,
+      revoke: `${standIn}/v2/oauth2/tokens/revoke`,
+      api: standIn,
+    };
+  }
+  return { ...INTUIT, api: INTUIT.api[environment] };
+}
 /** QuickBooks Online API minor version; pins field behaviour. */
 export const QUICKBOOKS_MINOR_VERSION = '75';
 const SCOPE = 'com.intuit.quickbooks.accounting';
@@ -100,7 +119,7 @@ export class QuickBooksClient {
       redirect_uri: this.redirectUri(),
       state,
     });
-    return `${AUTHORIZE_URL}?${params}`;
+    return `${urls(this.environment).authorize}?${params}`;
   }
 
   exchangeCode(code: string): Promise<QuickBooksTokens> {
@@ -114,7 +133,7 @@ export class QuickBooksClient {
   /** Best effort: a failed revoke must not stop a disconnect. */
   async revoke(token: string): Promise<void> {
     try {
-      await this.http.fetch(REVOKE_URL, {
+      await this.http.fetch(urls(this.environment).revoke, {
         method: 'POST',
         headers: {
           ...this.basicAuth(),
@@ -138,7 +157,7 @@ export class QuickBooksClient {
   ): Promise<T> {
     // Built by hand: URLSearchParams would turn the %20s in a query into '+'.
     const sep = path.includes('?') ? '&' : '?';
-    const url = `${API_BASE[this.environment]}/v3/company/${encodeURIComponent(realmId)}/${path}${sep}minorversion=${QUICKBOOKS_MINOR_VERSION}`;
+    const url = `${urls(this.environment).api}/v3/company/${encodeURIComponent(realmId)}/${path}${sep}minorversion=${QUICKBOOKS_MINOR_VERSION}`;
     const res = await this.http.fetch(url, {
       method,
       headers: {
@@ -167,7 +186,7 @@ export class QuickBooksClient {
   }
 
   private async token(form: Record<string, string>): Promise<QuickBooksTokens> {
-    const res = await this.http.fetch(TOKEN_URL, {
+    const res = await this.http.fetch(urls(this.environment).token, {
       method: 'POST',
       headers: {
         ...this.basicAuth(),

@@ -30,6 +30,8 @@ const envSchema = z.object({
   QUICKBOOKS_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
   /** Must match a redirect URI in the Intuit app. Default: WEB_ORIGIN + /api/quickbooks/callback. */
   QUICKBOOKS_REDIRECT_URI: z.string().default(''),
+  /** Demo videos only: a local stand-in for Intuit (apps/web/demo/fake-quickbooks.mjs). Ignored in production. */
+  QUICKBOOKS_STANDIN_URL: z.string().default(''),
   /** 32 random bytes, base64. Encrypts QuickBooks tokens in the database. */
   QUICKBOOKS_TOKEN_KEY: z
     .string()
