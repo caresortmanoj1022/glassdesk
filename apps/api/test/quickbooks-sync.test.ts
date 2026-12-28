@@ -386,3 +386,57 @@ describe('sending to QuickBooks', () => {
     expect((await manager.get('/quickbooks/syncs')).status).toBe(403);
   });
 });
+
+describe('choosing the income account and tax codes', () => {
+  const accounting = async () => {
+    const conn = await prisma.system.quickBooksConnection.findFirstOrThrow();
+    return { id: conn.id, url: `/quickbooks/connections/${conn.id}/accounting` };
+  };
+
+  it('shows QuickBooks’ lists with the automatic picks until the owner saves', async () => {
+    await connect();
+    const { url } = await accounting();
+    expect((await manager.get(url)).status).toBe(403);
+    const res = await owner.get(url);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({
+      incomeAccounts: [
+        { id: '80', name: 'Sales of Product Income' },
+        { id: '79', name: 'Services' },
+      ],
+      taxCodes: [
+        { id: '6', name: 'Exempt' },
+        { id: '4', name: 'GST' },
+      ],
+      incomeAccountId: '80',
+      taxes: [
+        { key: 'GST', label: 'GST (5%)', taxCodeId: '4' },
+        { key: 'EXEMPT', label: 'No tax', taxCodeId: '6' },
+      ],
+      saved: false,
+    });
+  });
+
+  it('uses the owner’s choice for what is sent next, and records who chose it', async () => {
+    await connect();
+    qbo.store.TaxCode!.push({ Id: '7', SyncToken: '0', Name: 'Zero-rated', Active: true });
+    const { id, url } = await accounting();
+
+    expect((await owner.put(url, { incomeAccountId: '999', taxCodes: { GST: '4', EXEMPT: '7' } })).status).toBe(400);
+    expect((await owner.put(url, { incomeAccountId: '79', taxCodes: { GST: '4' } })).status).toBe(400);
+    expect((await owner.put(url, { incomeAccountId: '79', taxCodes: { GST: '999', EXEMPT: '7' } })).status).toBe(400);
+    expect((await manager.put(url, { incomeAccountId: '79', taxCodes: { GST: '4', EXEMPT: '7' } })).status).toBe(403);
+
+    const res = await owner.put(url, { incomeAccountId: '79', taxCodes: { GST: '4', EXEMPT: '7' } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ incomeAccountId: '79', saved: true, taxes: [{ taxCodeId: '4' }, { taxCodeId: '7' }] });
+    expect(await prisma.system.auditLog.findFirst({ where: { entityId: id, action: 'quickbooks_accounting' } })).toMatchObject({
+      after: { incomeAccountId: '79', taxCodeMap: { GST: '4', EXEMPT: '7' } },
+    });
+
+    await invoice();
+    await sendAll();
+    expect(qbo.all('Item')).toEqual([expect.objectContaining({ IncomeAccountRef: { value: '79' } })]);
+    expect((await rows())[0]).toMatchObject({ status: 'SENT' });
+  });
+});

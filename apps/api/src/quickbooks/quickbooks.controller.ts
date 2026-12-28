@@ -12,12 +12,15 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  quickBooksAccountingSchema,
   quickBooksAppKeysSchema,
   quickBooksConnectSchema,
   quickBooksLocationMapSchema,
   quickBooksModeUpdateSchema,
   quickBooksPreferencesSchema,
   quickBooksSyncQuerySchema,
+  type QuickBooksAccountingDto,
+  type QuickBooksAccountingInput,
   type QuickBooksAppKeysInput,
   type QuickBooksPreferencesInput,
   type QuickBooksSyncPageDto,
@@ -117,6 +120,21 @@ export class QuickBooksController {
   @HttpCode(204)
   disconnect(@Param('id', UuidPipe) id: string): Promise<void> {
     return this.quickbooks.disconnect(id);
+  }
+
+  @RequirePermission('quickbooks.manage')
+  @Get('connections/:id/accounting')
+  accounting(@Param('id', UuidPipe) id: string): Promise<QuickBooksAccountingDto> {
+    return this.quickbooks.accounting(id);
+  }
+
+  @RequirePermission('quickbooks.manage')
+  @Put('connections/:id/accounting')
+  setAccounting(
+    @Param('id', UuidPipe) id: string,
+    @Body(new ZodValidationPipe(quickBooksAccountingSchema)) body: QuickBooksAccountingInput,
+  ): Promise<QuickBooksAccountingDto> {
+    return this.quickbooks.setAccounting(id, body);
   }
 
   @RequirePermission('quickbooks.manage')

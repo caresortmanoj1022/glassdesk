@@ -21,6 +21,7 @@ import {
   useQuickBooksLocations,
   useSetQuickBooksMode,
 } from '@/components/quickbooks/use-quickbooks';
+import { AccountingCard } from '@/components/quickbooks/accounting';
 import { AppKeysCard } from '@/components/quickbooks/app-keys';
 import { SendingCard, SyncLog } from '@/components/quickbooks/sending';
 import { when } from '@/components/stock/count-status';
@@ -99,6 +100,15 @@ function QuickBooksSettings() {
             ) : (
               <PerShop status={data} onError={setError} />
             )}
+            {data.connections
+              .filter((c) => c.status === 'CONNECTED')
+              .map((c) => (
+                <AccountingCard
+                  key={c.id}
+                  connection={c}
+                  shopName={c.locationId ? data.shops.find((s) => s.id === c.locationId)?.name : undefined}
+                />
+              ))}
             {data.connections.length > 0 && (
               <>
                 <SendingCard status={data} onError={setError} />

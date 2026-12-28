@@ -5,8 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { APP_CONFIG } from '@glassdesk/shared';
+import { APP_CONFIG, QUICKBOOKS_EXEMPT_KEY } from '@glassdesk/shared';
 import type {
+  QuickBooksAccountingDto,
+  QuickBooksAccountingInput,
   QuickBooksAppKeysDto,
   QuickBooksAppKeysInput,
   QuickBooksCallbackError,
@@ -30,6 +32,14 @@ import { env } from '../config/env';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { BUSINESS_SCOPE, QuickBooksAuthError, QuickBooksClient } from './quickbooks.client';
+import {
+  INCOME_ACCOUNTS_QUERY,
+  suggestIncomeAccount,
+  suggestTaxCode,
+  TAX_CODES_QUERY,
+  type QboAccount,
+  type QboTaxCode,
+} from './quickbooks.accounting';
 import { tokenCrypto } from './quickbooks.crypto';
 import { QuickBooksKeys } from './quickbooks.keys';
 import { QuickBooksQueue } from './quickbooks.queue';
@@ -407,6 +417,94 @@ export class QuickBooksService {
     });
     // After the commit, so a network hiccup can't keep a connection the owner removed.
     await this.client.revoke(this.client.crypto.decrypt(removed.refreshToken));
+  }
+
+  /**
+   * The income account and tax codes a company uses, with QuickBooks' own lists to choose from.
+   * Until the owner saves, the automatic picks are shown (and are what sending would use).
+   */
+  async accounting(connectionId: string): Promise<QuickBooksAccountingDto> {
+    const conn = await this.connection(connectionId);
+    const [lists, taxes] = await Promise.all([this.accountingLists(conn), this.taxKeys()]);
+    const savedMap = (conn.taxCodeMap as Record<string, string> | null) ?? {};
+    const known = (id: string | null | undefined, list: { Id: string }[]) =>
+      id && list.some((o) => o.Id === id) ? id : null;
+    return {
+      connectionId: conn.id,
+      incomeAccounts: lists.accounts.map((a) => ({ id: a.Id, name: a.FullyQualifiedName ?? a.Name })),
+      taxCodes: lists.codes.map((c) => ({ id: c.Id, name: c.Name })),
+      incomeAccountId:
+        known(conn.incomeAccountId, lists.accounts) ?? suggestIncomeAccount(lists.accounts)?.Id ?? null,
+      taxes: taxes.map((t) => ({
+        ...t,
+        taxCodeId: known(savedMap[t.key], lists.codes) ?? suggestTaxCode(lists.codes, t.key)?.Id ?? null,
+      })),
+      saved: !!conn.incomeAccountId && taxes.every((t) => !!savedMap[t.key]),
+    };
+  }
+
+  /** Saves the owner's choice. Only what is sent from now on uses it; QuickBooks keeps the rest as it is. */
+  async setAccounting(connectionId: string, input: QuickBooksAccountingInput): Promise<QuickBooksAccountingDto> {
+    const conn = await this.connection(connectionId);
+    const [lists, taxes] = await Promise.all([this.accountingLists(conn), this.taxKeys()]);
+    if (!lists.accounts.some((a) => a.Id === input.incomeAccountId)) {
+      throw new BadRequestException('That income account is not in QuickBooks (or is inactive there).');
+    }
+    const map: Record<string, string> = {};
+    for (const t of taxes) {
+      const id = input.taxCodes[t.key];
+      if (!id) throw new BadRequestException(`Choose a QuickBooks tax code for ${t.label}.`);
+      if (!lists.codes.some((c) => c.Id === id)) {
+        throw new BadRequestException(`The tax code chosen for ${t.label} is not in QuickBooks (or is inactive there).`);
+      }
+      map[t.key] = id;
+    }
+    await this.prisma.db.$transaction(async (tx) => {
+      const before = await tx.quickBooksConnection.findUnique({ where: { id: conn.id } });
+      if (!before) throw new NotFoundException('QuickBooks connection not found');
+      await tx.quickBooksConnection.update({
+        where: { id: conn.id },
+        data: { incomeAccountId: input.incomeAccountId, taxCodeMap: map },
+      });
+      await this.audit.record(tx, {
+        entityType: 'QuickBooksConnection',
+        entityId: conn.id,
+        action: 'quickbooks_accounting',
+        before: { incomeAccountId: before.incomeAccountId, taxCodeMap: before.taxCodeMap },
+        after: { incomeAccountId: input.incomeAccountId, taxCodeMap: map },
+        locationId: conn.locationId,
+      });
+    });
+    return this.accounting(conn.id);
+  }
+
+  private async connection(id: string): Promise<QuickBooksConnection> {
+    const conn = await this.prisma.db.quickBooksConnection.findUnique({ where: { id } });
+    if (!conn) throw new NotFoundException('QuickBooks connection not found');
+    return conn;
+  }
+
+  private async accountingLists(conn: QuickBooksConnection) {
+    return this.withAccess(conn, async (token) => {
+      const [accounts, codes] = await Promise.all([
+        this.client.query<{ Account?: QboAccount[] }>(conn.realmId, token, INCOME_ACCOUNTS_QUERY),
+        this.client.query<{ TaxCode?: QboTaxCode[] }>(conn.realmId, token, TAX_CODES_QUERY),
+      ]);
+      const byName = (a: { Name: string }, b: { Name: string }) => a.Name.localeCompare(b.Name);
+      return {
+        accounts: (accounts.QueryResponse.Account ?? []).sort(byName),
+        codes: (codes.QueryResponse.TaxCode ?? []).filter((c) => c.Active !== false).sort(byName),
+      };
+    });
+  }
+
+  /** The taxes invoices can carry: each active tax rate, and lines without tax. */
+  private async taxKeys(): Promise<{ key: string; label: string }[]> {
+    const rates = await this.prisma.db.taxRate.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } });
+    return [
+      ...rates.map((r) => ({ key: r.code, label: `${r.name} (${r.rateBps / 100}%)` })),
+      { key: QUICKBOOKS_EXEMPT_KEY, label: 'No tax' },
+    ];
   }
 
   /** Locations set up inside the connected QuickBooks company (ONE_COMPANY mode). */

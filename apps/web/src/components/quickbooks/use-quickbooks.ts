@@ -1,4 +1,6 @@
 import type {
+  QuickBooksAccountingDto,
+  QuickBooksAccountingInput,
   QuickBooksAppKeysInput,
   QuickBooksPreferencesInput,
   QuickBooksSyncPageDto,
@@ -70,6 +72,23 @@ export function useQuickBooksLocations(enabled: boolean) {
 function useStatusMutation<V>(fn: (v: V) => Promise<QuickBooksStatusDto>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: (data) => qc.setQueryData(keys.status, data) });
+}
+
+export function useQuickBooksAccounting(connectionId: string) {
+  return useQuery({
+    queryKey: ['quickbooks', 'accounting', connectionId],
+    queryFn: () => api.get<QuickBooksAccountingDto>(`/quickbooks/connections/${connectionId}/accounting`),
+    retry: false,
+  });
+}
+
+export function useSetQuickBooksAccounting(connectionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: QuickBooksAccountingInput) =>
+      api.put<QuickBooksAccountingDto>(`/quickbooks/connections/${connectionId}/accounting`, input),
+    onSuccess: (data) => qc.setQueryData(['quickbooks', 'accounting', connectionId], data),
+  });
 }
 
 export function useSetQuickBooksAppKeys() {

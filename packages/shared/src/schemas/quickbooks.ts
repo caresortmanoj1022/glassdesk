@@ -193,3 +193,32 @@ export interface QuickBooksSyncPageDto {
   items: QuickBooksSyncDto[];
   nextCursor: string | null;
 }
+
+/** The tax key for lines without tax; other keys are GlassDesk tax rate codes ("GST"). */
+export const QUICKBOOKS_EXEMPT_KEY = 'EXEMPT';
+
+/** Which income account new items use, and which QuickBooks tax code each GlassDesk tax maps to. */
+export const quickBooksAccountingSchema = z.object({
+  incomeAccountId: z.string().trim().min(1).max(40),
+  /** GlassDesk tax key -> QuickBooks TaxCode id. */
+  taxCodes: z.record(z.string().trim().min(1).max(40), z.string().trim().min(1).max(40)),
+});
+export type QuickBooksAccountingInput = z.infer<typeof quickBooksAccountingSchema>;
+
+export interface QuickBooksOptionDto {
+  id: string;
+  name: string;
+}
+
+export interface QuickBooksAccountingDto {
+  connectionId: string;
+  /** Active income accounts in the QuickBooks company. */
+  incomeAccounts: QuickBooksOptionDto[];
+  /** Active tax codes in the QuickBooks company. */
+  taxCodes: QuickBooksOptionDto[];
+  /** The saved choice, or the automatic suggestion when nothing is saved yet. */
+  incomeAccountId: string | null;
+  taxes: { key: string; label: string; taxCodeId: string | null }[];
+  /** False while the choices are still the automatic ones. */
+  saved: boolean;
+}

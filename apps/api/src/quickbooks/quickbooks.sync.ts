@@ -1,8 +1,16 @@
 import { ConflictException, Injectable, OnModuleInit } from '@nestjs/common';
-import { APP_CONFIG, QUICKBOOKS_WALK_IN_NAME } from '@glassdesk/shared';
+import { APP_CONFIG, QUICKBOOKS_EXEMPT_KEY, QUICKBOOKS_WALK_IN_NAME } from '@glassdesk/shared';
 import type { Customer, Prisma, QuickBooksConnection, QuickBooksSync } from '@prisma/client';
 import { runAsBackground } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  INCOME_ACCOUNTS_QUERY,
+  suggestIncomeAccount,
+  suggestTaxCode,
+  TAX_CODES_QUERY,
+  type QboAccount,
+  type QboTaxCode,
+} from './quickbooks.accounting';
 import { QuickBooksApiError, QuickBooksClient } from './quickbooks.client';
 import { QuickBooksQueue, type QuickBooksSyncHandler } from './quickbooks.queue';
 import { QuickBooksService } from './quickbooks.service';
@@ -44,7 +52,7 @@ interface Outcome {
 type TaxCodeMap = Record<string, string>;
 
 const DUPLICATE_NAME = '6240';
-const EXEMPT = 'EXEMPT';
+const EXEMPT = QUICKBOOKS_EXEMPT_KEY;
 
 /** QuickBooks wants dollars. Cents are integers, so this is exact to two places. */
 const dollars = (cents: number) => Math.round(cents) / 100;
@@ -426,37 +434,35 @@ export class QuickBooksSyncService implements QuickBooksSyncHandler, OnModuleIni
     return saved.Id;
   }
 
-  /** The income account new items use: a sales account, chosen once and kept on the connection. */
+  /**
+   * The income account new items use: the owner's choice (Settings → QuickBooks), or a sales
+   * account picked automatically once and kept on the connection.
+   */
   private async incomeAccount(s: Session): Promise<string> {
     if (s.conn.incomeAccountId) return s.conn.incomeAccountId;
-    const accounts = await s.query<{ Id: string; Name: string }>(
-      'Account',
-      "select * from Account where AccountType = 'Income' and Active = true",
-    );
-    const pick = accounts.find((a) => /sales/i.test(a.Name)) ?? accounts[0];
+    const pick = suggestIncomeAccount(await s.query<QboAccount>('Account', INCOME_ACCOUNTS_QUERY));
     if (!pick) throw new QuickBooksSetupError('QuickBooks has no income account to record sales in.');
     await this.prisma.db.quickBooksConnection.update({ where: { id: s.conn.id }, data: { incomeAccountId: pick.Id } });
     s.conn.incomeAccountId = pick.Id;
     return pick.Id;
   }
 
-  /** QuickBooks tax codes for these lines, matched by name ("GST", "Exempt") and kept on the connection. */
+  /**
+   * QuickBooks tax codes for these lines: the owner's choice, or matched by name ("GST", "Exempt")
+   * and kept on the connection.
+   */
   private async taxCodes(s: Session, lines: InvoiceRow['lines']): Promise<TaxCodeMap> {
     const map: TaxCodeMap = { ...((s.conn.taxCodeMap as TaxCodeMap | null) ?? {}) };
     const missing = [...new Set(lines.map(taxKey))].filter((k) => !map[k]);
     if (!missing.length) return map;
-    const codes = await s.query<{ Id: string; Name: string; Active?: boolean }>(
-      'TaxCode',
-      'select * from TaxCode maxresults 1000',
-    );
-    const named = (n: string) => codes.find((c) => c.Active !== false && c.Name.trim().toLowerCase() === n.toLowerCase());
+    const codes = await s.query<QboTaxCode>('TaxCode', TAX_CODES_QUERY);
     for (const key of missing) {
-      const found = key === EXEMPT ? (named('Exempt') ?? named('Zero-rated')) : named(key);
+      const found = suggestTaxCode(codes, key);
       if (!found) {
         throw new QuickBooksSetupError(
           key === EXEMPT
-            ? 'QuickBooks has no "Exempt" or "Zero-rated" tax code for lines without tax.'
-            : `QuickBooks has no tax code named "${key}". Set up sales tax in QuickBooks, then retry.`,
+            ? 'QuickBooks has no "Exempt" or "Zero-rated" tax code for lines without tax. Choose one in Settings → QuickBooks, then retry.'
+            : `QuickBooks has no tax code named "${key}". Choose one in Settings → QuickBooks, then retry.`,
         );
       }
       map[key] = found.Id;

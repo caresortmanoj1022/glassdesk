@@ -118,7 +118,7 @@ Material from the client:
 - [x] Owner settings: walk-ins as their own QuickBooks customers or grouped under "Walk-in customers"; "send from" date (set on first connect)
 - [x] Sync log on Settings → QuickBooks: waiting / failed counts, QuickBooks' own error text, "Try again"; existing QuickBooks customers and items with the same name are linked, not copied; warning when QuickBooks' total differs
 - [ ] Supplier bills from deliveries received on purchase orders
-- [ ] Choose the income account and tax codes by hand (today: picked automatically, "Sales…" account, tax codes by name)
+- [x] Choose the income account and tax codes by hand: Settings → QuickBooks, one card per connected company; picked automatically (a "Sales" account, tax codes by name) until the owner saves; applies to what is sent from then on
 - [ ] Try it against a real Intuit sandbox company
 
 ## Milestone 9: Data transfer and reports (week 14)
