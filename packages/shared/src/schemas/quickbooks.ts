@@ -18,7 +18,41 @@ export const QUICKBOOKS_MODE_LABELS: Record<QuickBooksMode, string> = {
 export const QUICKBOOKS_CONNECTION_STATUSES = ['CONNECTED', 'NEEDS_RECONNECT'] as const;
 export type QuickBooksConnectionStatus = (typeof QUICKBOOKS_CONNECTION_STATUSES)[number];
 
-export type QuickBooksEnvironment = 'sandbox' | 'production';
+export const QUICKBOOKS_ENVIRONMENTS = ['sandbox', 'production'] as const;
+export type QuickBooksEnvironment = (typeof QUICKBOOKS_ENVIRONMENTS)[number];
+
+export const QUICKBOOKS_ENVIRONMENT_LABELS: Record<QuickBooksEnvironment, string> = {
+  sandbox: 'Sandbox (Intuit test company)',
+  production: 'Production (your real books)',
+};
+
+/**
+ * The QuickBooks app keys from developer.intuit.com, entered by the owner. The secret is never sent
+ * back; leave it empty to keep the saved one.
+ */
+export const quickBooksAppKeysSchema = z.object({
+  clientId: z.string().trim().min(1, 'Enter the Client ID').max(200),
+  clientSecret: z.string().trim().max(200).default(''),
+  environment: z.enum(QUICKBOOKS_ENVIRONMENTS),
+});
+export type QuickBooksAppKeysInput = z.infer<typeof quickBooksAppKeysSchema>;
+
+/** Where the app keys come from. server: .env (wins, read-only here). settings: saved on this page. */
+export type QuickBooksKeySource = 'server' | 'settings';
+
+export interface QuickBooksAppKeysDto {
+  source: QuickBooksKeySource | null;
+  /** Shown in full when saved on this page; shortened when it comes from the server. */
+  clientId: string | null;
+  secretSet: boolean;
+  environment: QuickBooksEnvironment;
+  /** The keys can be entered here: none in .env, and the server has its encryption key. */
+  canEdit: boolean;
+  /** The server lacks QUICKBOOKS_TOKEN_KEY, so nothing secret can be stored. */
+  missingEncryptionKey: boolean;
+  /** Paste this into the Intuit app's Redirect URIs. */
+  redirectUri: string;
+}
 
 export const quickBooksModeUpdateSchema = z.object({ mode: z.enum(QUICKBOOKS_MODES) });
 export type QuickBooksModeUpdateInput = z.infer<typeof quickBooksModeUpdateSchema>;
@@ -60,6 +94,7 @@ export interface QuickBooksStatusDto {
   /** The server has QuickBooks app keys. Without them nothing can connect. */
   configured: boolean;
   environment: QuickBooksEnvironment;
+  appKeys: QuickBooksAppKeysDto;
   mode: QuickBooksMode;
   walkIns: QuickBooksWalkIns;
   /** Invoices and payments dated before this day (YYYY-MM-DD) are not sent. null = not connected yet. */

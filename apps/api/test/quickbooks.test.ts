@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetEnvCache } from '../src/config/env';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { QuickBooksHttp } from '../src/quickbooks/quickbooks.client';
+import { QuickBooksKeys } from '../src/quickbooks/quickbooks.keys';
 import { EMAILS, seedFixtures, type Fixtures } from './fixtures';
 import { createApp, loginAs, type Client } from './helpers';
 
@@ -81,6 +82,7 @@ beforeEach(async () => {
   fx = await seedFixtures(prisma.system);
   intuit = new FakeIntuit();
   app.get(QuickBooksHttp).fetch = intuit.fetch;
+  app.get(QuickBooksKeys).forget();
   owner = await loginAs(app, EMAILS.owner);
 });
 afterAll(async () => {
@@ -309,5 +311,108 @@ describe('QuickBooks connection', () => {
       process.env.QUICKBOOKS_CLIENT_ID = QB_ENV.QUICKBOOKS_CLIENT_ID;
       resetEnvCache();
     }
+  });
+});
+
+/** Runs `fn` with some QUICKBOOKS_* variables changed, then puts them back. */
+async function withEnv(vars: Record<string, string>, fn: () => Promise<void>): Promise<void> {
+  const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, vars);
+  resetEnvCache();
+  app.get(QuickBooksKeys).forget();
+  try {
+    await fn();
+  } finally {
+    for (const [k, v] of Object.entries(before)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    resetEnvCache();
+    app.get(QuickBooksKeys).forget();
+  }
+}
+
+const NO_SERVER_KEYS = { QUICKBOOKS_CLIENT_ID: '', QUICKBOOKS_CLIENT_SECRET: '' };
+const KEYS = { clientId: 'owner-app-id', clientSecret: 'owner-app-secret', environment: 'sandbox' };
+
+describe('QuickBooks app keys in Settings', () => {
+  it('are locked when the server sets them', async () => {
+    const res = await owner.get('/quickbooks');
+    expect(res.body.appKeys).toMatchObject({
+      source: 'server',
+      clientId: 'test-c…',
+      secretSet: true,
+      canEdit: false,
+      redirectUri: 'http://localhost:3000/api/quickbooks/callback',
+    });
+    expect(JSON.stringify(res.body)).not.toContain('test-secret');
+    expect((await owner.put('/quickbooks/app-keys', KEYS)).status).toBe(409);
+  });
+
+  it('are owner only', async () => {
+    await withEnv(NO_SERVER_KEYS, async () => {
+      const manager = await loginAs(app, EMAILS.managerA);
+      expect((await manager.put('/quickbooks/app-keys', KEYS)).status).toBe(403);
+    });
+  });
+
+  it('are saved encrypted, never sent back, and used to connect', async () => {
+    await withEnv(NO_SERVER_KEYS, async () => {
+      expect((await owner.get('/quickbooks')).body).toMatchObject({
+        configured: false,
+        appKeys: { source: null, secretSet: false, canEdit: true },
+      });
+      expect((await owner.put('/quickbooks/app-keys', { ...KEYS, clientSecret: '' })).status).toBe(400);
+      expect((await owner.put('/quickbooks/app-keys', { ...KEYS, clientId: '' })).status).toBe(400);
+
+      const res = await owner.put('/quickbooks/app-keys', KEYS);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        configured: true,
+        appKeys: { source: 'settings', clientId: 'owner-app-id', secretSet: true, environment: 'sandbox' },
+      });
+      expect(JSON.stringify(res.body)).not.toContain('owner-app-secret');
+
+      const row = await prisma.system.businessSettings.findUniqueOrThrow({ where: { id: 1 } });
+      expect(row.quickbooksClientSecret).toMatch(/^v1\./);
+      expect(row.quickbooksClientSecret).not.toContain('owner-app-secret');
+      const audit = await prisma.system.auditLog.findFirstOrThrow({ where: { action: 'quickbooks_keys' } });
+      expect(JSON.stringify([audit.before, audit.after])).not.toContain('owner-app-secret');
+      expect(audit.after).toMatchObject({ quickbooksClientId: 'owner-app-id', quickbooksClientSecret: '[redacted]' });
+
+      const url = await start(owner);
+      expect(url.searchParams.get('client_id')).toBe('owner-app-id');
+      expect(await connect(owner, '9130')).toBe('/settings/quickbooks?connected=1');
+      const token = intuit.calls.find((c) => c.url.includes('/tokens/bearer'));
+      expect(token).toBeDefined();
+      const conn = await prisma.system.quickBooksConnection.findFirstOrThrow();
+      expect(conn.status).toBe('CONNECTED');
+    });
+  });
+
+  it('keep the app while connected, but the secret can be replaced', async () => {
+    await withEnv(NO_SERVER_KEYS, async () => {
+      expect((await owner.put('/quickbooks/app-keys', KEYS)).status).toBe(200);
+      expect(await connect(owner, '9130')).toBe('/settings/quickbooks?connected=1');
+
+      expect((await owner.put('/quickbooks/app-keys', { ...KEYS, clientId: 'another-app' })).status).toBe(409);
+      expect((await owner.put('/quickbooks/app-keys', { ...KEYS, environment: 'production' })).status).toBe(409);
+
+      const rotated = await owner.put('/quickbooks/app-keys', { ...KEYS, clientSecret: 'new-secret' });
+      expect(rotated.status).toBe(200);
+      // An empty secret keeps the saved one.
+      expect((await owner.put('/quickbooks/app-keys', { ...KEYS, clientSecret: '' })).status).toBe(200);
+      expect((await owner.get('/quickbooks')).body.configured).toBe(true);
+    });
+  });
+
+  it('cannot be stored without the server encryption key', async () => {
+    await withEnv({ ...NO_SERVER_KEYS, QUICKBOOKS_TOKEN_KEY: '' }, async () => {
+      expect((await owner.get('/quickbooks')).body.appKeys).toMatchObject({
+        missingEncryptionKey: true,
+        canEdit: false,
+      });
+      expect((await owner.put('/quickbooks/app-keys', KEYS)).status).toBe(409);
+    });
   });
 });

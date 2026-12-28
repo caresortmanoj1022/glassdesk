@@ -36,6 +36,12 @@ model BusinessSettings {
   quickbooksWalkIns       QuickBooksWalkIns @default(EACH) @map("quickbooks_walk_ins")
   /// Invoices and payments dated before this day are never sent (set when first connected)
   quickbooksStartDate     DateTime?         @map("quickbooks_start_date") @db.Date
+  /// QuickBooks app keys entered in Settings → QuickBooks (used when .env has none)
+  quickbooksClientId      String?           @map("quickbooks_client_id")
+  /// Encrypted with QUICKBOOKS_TOKEN_KEY, never stored or returned in plain text
+  quickbooksClientSecret  String?           @map("quickbooks_client_secret")
+  /// sandbox or production
+  quickbooksEnvironment   String            @default("sandbox") @map("quickbooks_environment")
   updatedAt               DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("business_settings")

@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { env } from '../config/env';
+import { runAsBackground } from '../context/request-context';
 import type { Tx } from '../prisma/types';
 import { QueueService } from '../queue/queue.service';
 import { BUSINESS_SCOPE, QuickBooksClient } from './quickbooks.client';
@@ -26,15 +27,16 @@ const SWEEP_EVERY_MS = 5 * 60_000;
 export class QuickBooksQueue implements OnApplicationBootstrap {
   private readonly logger = new Logger('QuickBooksQueue');
   private handler: QuickBooksSyncHandler | undefined;
+  private started = false;
 
   constructor(
     private readonly queues: QueueService,
     private readonly client: QuickBooksClient,
   ) {}
 
-  /** Tests drive the handler themselves; without app keys there is nothing to send. */
+  /** The worker is on in this process. */
   get running(): boolean {
-    return env().NODE_ENV !== 'test' && this.client.configured;
+    return this.started;
   }
 
   handle(handler: QuickBooksSyncHandler): void {
@@ -42,7 +44,17 @@ export class QuickBooksQueue implements OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    if (!this.running) return;
+    await this.start();
+  }
+
+  /**
+   * Starts the worker once app keys exist: at boot, or when the owner saves them in Settings.
+   * Tests drive the handler themselves; without app keys there is nothing to send.
+   */
+  async start(): Promise<void> {
+    if (this.started || env().NODE_ENV === 'test') return;
+    if (!(await runAsBackground('quickbooks-start', () => this.client.isConfigured()))) return;
+    this.started = true;
     this.queues.work(QUEUE, (job: Job) => this.run(job));
     try {
       const q = this.queues.get(QUEUE);

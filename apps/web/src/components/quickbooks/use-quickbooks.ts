@@ -1,4 +1,5 @@
 import type {
+  QuickBooksAppKeysInput,
   QuickBooksPreferencesInput,
   QuickBooksSyncPageDto,
   QuickBooksSyncStatus,
@@ -69,6 +70,10 @@ export function useQuickBooksLocations(enabled: boolean) {
 function useStatusMutation<V>(fn: (v: V) => Promise<QuickBooksStatusDto>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: (data) => qc.setQueryData(keys.status, data) });
+}
+
+export function useSetQuickBooksAppKeys() {
+  return useStatusMutation((input: QuickBooksAppKeysInput) => api.put<QuickBooksStatusDto>('/quickbooks/app-keys', input));
 }
 
 export function useSetQuickBooksMode() {

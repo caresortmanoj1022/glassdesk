@@ -21,6 +21,7 @@ import {
   useQuickBooksLocations,
   useSetQuickBooksMode,
 } from '@/components/quickbooks/use-quickbooks';
+import { AppKeysCard } from '@/components/quickbooks/app-keys';
 import { SendingCard, SyncLog } from '@/components/quickbooks/sending';
 import { when } from '@/components/stock/count-status';
 import { Button } from '@/components/ui/button';
@@ -87,15 +88,8 @@ function QuickBooksSettings() {
         {status.isError && <Alert>{errorMessage(status.error)}</Alert>}
         {status.isPending && <Card className="h-40 animate-pulse" />}
 
-        {data && !data.configured && (
-          <Card className="p-5">
-            <p className="font-medium">QuickBooks isn&apos;t switched on for this system yet.</p>
-            <p className="mt-1 text-sm text-muted">
-              Whoever runs the server needs to add the QuickBooks app keys (see QUICKBOOKS_ in .env.example). You can
-              still choose how your shops will use QuickBooks below.
-            </p>
-          </Card>
-        )}
+        {/* Keys first until they are set; after that they sit at the bottom, out of the way. */}
+        {data && !data.configured && <AppKeysCard status={data} />}
 
         {data && (
           <>
@@ -111,6 +105,7 @@ function QuickBooksSettings() {
                 <SyncLog status={data} />
               </>
             )}
+            {data.configured && <AppKeysCard status={data} />}
           </>
         )}
       </div>

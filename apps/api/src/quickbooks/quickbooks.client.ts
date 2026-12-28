@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { QuickBooksEnvironment } from '@glassdesk/shared';
 import { env } from '../config/env';
-import { QuickBooksCrypto } from './quickbooks.crypto';
+import { QuickBooksCrypto, tokenCrypto } from './quickbooks.crypto';
+import { QuickBooksKeys, type QuickBooksAppKeys } from './quickbooks.keys';
 
 const INTUIT = {
   authorize: 'https://appcenter.intuit.com/connect/oauth2',
@@ -83,25 +84,22 @@ interface Fault {
 /** Intuit OAuth 2.0 and the QuickBooks Online accounting API, without any database access. */
 @Injectable()
 export class QuickBooksClient {
-  private cryptoCache: { key: string; crypto: QuickBooksCrypto } | undefined;
+  constructor(
+    private readonly http: QuickBooksHttp,
+    private readonly keys: QuickBooksKeys,
+  ) {}
 
-  constructor(private readonly http: QuickBooksHttp) {}
-
-  /** Keys are set, so connecting can work. */
-  get configured(): boolean {
-    const e = env();
-    return !!(e.QUICKBOOKS_CLIENT_ID && e.QUICKBOOKS_CLIENT_SECRET && e.QUICKBOOKS_TOKEN_KEY);
+  /** App keys are set (in .env or in Settings), so connecting can work. */
+  async isConfigured(): Promise<boolean> {
+    return !!(await this.keys.get());
   }
 
-  get environment(): QuickBooksEnvironment {
-    return env().QUICKBOOKS_ENVIRONMENT;
+  async environment(): Promise<QuickBooksEnvironment> {
+    return (await this.keys.get())?.environment ?? env().QUICKBOOKS_ENVIRONMENT;
   }
 
   get crypto(): QuickBooksCrypto {
-    const key = env().QUICKBOOKS_TOKEN_KEY;
-    if (this.cryptoCache?.key !== key)
-      this.cryptoCache = { key, crypto: new QuickBooksCrypto(key) };
-    return this.cryptoCache.crypto;
+    return tokenCrypto();
   }
 
   redirectUri(): string {
@@ -111,15 +109,16 @@ export class QuickBooksClient {
     );
   }
 
-  authorizeUrl(state: string): string {
+  async authorizeUrl(state: string): Promise<string> {
+    const keys = await this.need();
     const params = new URLSearchParams({
-      client_id: env().QUICKBOOKS_CLIENT_ID,
+      client_id: keys.clientId,
       response_type: 'code',
       scope: SCOPE,
       redirect_uri: this.redirectUri(),
       state,
     });
-    return `${urls(this.environment).authorize}?${params}`;
+    return `${urls(keys.environment).authorize}?${params}`;
   }
 
   exchangeCode(code: string): Promise<QuickBooksTokens> {
@@ -133,10 +132,11 @@ export class QuickBooksClient {
   /** Best effort: a failed revoke must not stop a disconnect. */
   async revoke(token: string): Promise<void> {
     try {
-      await this.http.fetch(urls(this.environment).revoke, {
+      const keys = await this.need();
+      await this.http.fetch(urls(keys.environment).revoke, {
         method: 'POST',
         headers: {
-          ...this.basicAuth(),
+          ...basicAuth(keys),
           Accept: 'application/json',
           'Content-Type': 'application/json',
         },
@@ -157,7 +157,7 @@ export class QuickBooksClient {
   ): Promise<T> {
     // Built by hand: URLSearchParams would turn the %20s in a query into '+'.
     const sep = path.includes('?') ? '&' : '?';
-    const url = `${urls(this.environment).api}/v3/company/${encodeURIComponent(realmId)}/${path}${sep}minorversion=${QUICKBOOKS_MINOR_VERSION}`;
+    const url = `${urls(await this.environment()).api}/v3/company/${encodeURIComponent(realmId)}/${path}${sep}minorversion=${QUICKBOOKS_MINOR_VERSION}`;
     const res = await this.http.fetch(url, {
       method,
       headers: {
@@ -186,10 +186,11 @@ export class QuickBooksClient {
   }
 
   private async token(form: Record<string, string>): Promise<QuickBooksTokens> {
-    const res = await this.http.fetch(urls(this.environment).token, {
+    const keys = await this.need();
+    const res = await this.http.fetch(urls(keys.environment).token, {
       method: 'POST',
       headers: {
-        ...this.basicAuth(),
+        ...basicAuth(keys),
         Accept: 'application/json',
         'Content-Type': 'application/x-www-form-urlencoded',
       },
@@ -215,11 +216,14 @@ export class QuickBooksClient {
     };
   }
 
-  private basicAuth(): Record<string, string> {
-    const e = env();
-    const pair = Buffer.from(`${e.QUICKBOOKS_CLIENT_ID}:${e.QUICKBOOKS_CLIENT_SECRET}`).toString(
-      'base64',
-    );
-    return { Authorization: `Basic ${pair}` };
+  private async need(): Promise<QuickBooksAppKeys> {
+    const keys = await this.keys.get();
+    if (!keys) throw new QuickBooksApiError('QuickBooks app keys are not set', 0);
+    return keys;
   }
+}
+
+function basicAuth(keys: QuickBooksAppKeys): Record<string, string> {
+  const pair = Buffer.from(`${keys.clientId}:${keys.clientSecret}`).toString('base64');
+  return { Authorization: `Basic ${pair}` };
 }

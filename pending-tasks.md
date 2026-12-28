@@ -6,7 +6,7 @@ Last updated: 10 December 2026. Finished work is in [done-tasks.md](done-tasks.m
 - [ ] Run `pnpm dev` end to end. Only the built app (`nest build` and `next start`) was tested.
 - [ ] Check the "too many attempts" message in a browser (added after the last e2e run).
 - [ ] Change the local PostgreSQL superuser password (it is `postgres`) and the `glassdesk` role password before the machine is used for anything real.
-- [ ] Install Redis 6.2+ (Docker's Redis 7 works). The local Redis 3.0 is too old for BullMQ. Needed by phase 9.
+- [x] Redis 6.2+ for BullMQ: Memurai Developer (Redis 7.2) runs as a Windows service on :6379; the old Redis 3.0 service is disabled.
 - [ ] Decide whether `.vscode/` should be committed or added to `.gitignore`.
 - [ ] Add web unit tests (Vitest) for the location switcher and the forms.
 - [x] Separate databases: e2e tests on `glassdesk_e2e` (they refuse any other), demos on a fresh `glassdesk_demo` (`pnpm demo:db`). The old `demo-data/demo.sql` with test leftovers is removed.
@@ -112,7 +112,8 @@ Material from the client:
 
 ## Milestone 8: QuickBooks (weeks 12–13)
 - [x] QuickBooks Online Canada connection (OAuth): owner chooses one company for all shops (each shop tagged with a QuickBooks Location) or one company per shop; tokens encrypted, refreshed, "connect again" when Intuit refuses them; disconnect revokes
-- [ ] Intuit developer app with a Canadian sandbox company, and its keys in .env (QUICKBOOKS_* in .env.example), to try a real connection
+- [x] App keys entered by the owner in Settings → QuickBooks (Client ID, Client Secret stored encrypted, sandbox or production, redirect URI to copy); keys in .env win and lock the page; the server still needs QUICKBOOKS_TOKEN_KEY
+- [ ] Intuit developer app with a Canadian sandbox company, and its keys entered in Settings → QuickBooks, to try a real connection
 - [x] BullMQ sync of invoices and payments (with the customers and items they need), tagged by location: sent a few seconds after saving; voids follow; payments wait for their invoices; re-sent when applied to more invoices
 - [x] Owner settings: walk-ins as their own QuickBooks customers or grouped under "Walk-in customers"; "send from" date (set on first connect)
 - [x] Sync log on Settings → QuickBooks: waiting / failed counts, QuickBooks' own error text, "Try again"; existing QuickBooks customers and items with the same name are linked, not copied; warning when QuickBooks' total differs

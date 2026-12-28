@@ -6,10 +6,12 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import { env } from '../config/env';
 
 /**
  * QuickBooks tokens are stored encrypted (AES-256-GCM) and the OAuth `state` is signed (HMAC-SHA256).
- * Both keys are derived from QUICKBOOKS_TOKEN_KEY, so one secret covers both uses.
+ * Both keys are derived from QUICKBOOKS_TOKEN_KEY, so one secret covers both uses. The app's
+ * Client Secret, when the owner enters it in Settings, is encrypted the same way.
  */
 export class QuickBooksCrypto {
   private readonly encKey: Buffer;
@@ -71,4 +73,13 @@ export class QuickBooksCrypto {
   private mac(body: string): string {
     return createHmac('sha256', this.macKey).update(body).digest('base64url');
   }
+}
+
+let cached: { key: string; crypto: QuickBooksCrypto } | undefined;
+
+/** The crypto for the current QUICKBOOKS_TOKEN_KEY. Throws if the server has none. */
+export function tokenCrypto(): QuickBooksCrypto {
+  const key = env().QUICKBOOKS_TOKEN_KEY;
+  if (cached?.key !== key) cached = { key, crypto: new QuickBooksCrypto(key) };
+  return cached.crypto;
 }

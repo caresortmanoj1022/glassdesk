@@ -113,6 +113,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   quickbooks_mode: 'QuickBooks setup changed',
   quickbooks_location: 'QuickBooks location set',
   quickbooks_preferences: 'QuickBooks preferences changed',
+  quickbooks_keys: 'QuickBooks app keys changed',
   retry: 'Tried again',
 };
 

@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { APP_CONFIG } from '@glassdesk/shared';
 import type {
+  QuickBooksAppKeysDto,
+  QuickBooksAppKeysInput,
   QuickBooksCallbackError,
   QuickBooksPreferencesInput,
   QuickBooksSyncDto,
@@ -24,9 +26,12 @@ import type {
 } from '@glassdesk/shared';
 import { Prisma, type QuickBooksConnection } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { env } from '../config/env';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { BUSINESS_SCOPE, QuickBooksAuthError, QuickBooksClient } from './quickbooks.client';
+import { tokenCrypto } from './quickbooks.crypto';
+import { QuickBooksKeys } from './quickbooks.keys';
 import { QuickBooksQueue } from './quickbooks.queue';
 
 /** Today (YYYY-MM-DD) in the business's time zone. */
@@ -68,6 +73,7 @@ export class QuickBooksService {
     private readonly audit: AuditService,
     private readonly client: QuickBooksClient,
     private readonly queue: QuickBooksQueue,
+    private readonly keys: QuickBooksKeys,
   ) {}
 
   async status(): Promise<QuickBooksStatusDto> {
@@ -83,9 +89,11 @@ export class QuickBooksService {
       select: { id: true, name: true },
     });
     const nameOf = new Map(people.map((p) => [p.id, p.name]));
+    const keys = await this.keys.get();
     return {
-      configured: this.client.configured,
-      environment: this.client.environment,
+      configured: !!keys,
+      environment: await this.client.environment(),
+      appKeys: this.appKeys(settings, keys?.source ?? null),
       mode: settings.quickbooksMode,
       walkIns: settings.quickbooksWalkIns,
       startDate: settings.quickbooksStartDate?.toISOString().slice(0, 10) ?? null,
@@ -100,6 +108,60 @@ export class QuickBooksService {
         quickbooksLocationName: l.quickbooksLocationName,
       })),
     };
+  }
+
+  /**
+   * Saves the app keys from developer.intuit.com. The secret is stored encrypted; an empty secret
+   * keeps the saved one. Changing the app or switching sandbox/production needs every company
+   * disconnected first, because their tokens belong to the old app.
+   */
+  async setAppKeys(input: QuickBooksAppKeysInput): Promise<QuickBooksStatusDto> {
+    const e = env();
+    if (e.QUICKBOOKS_CLIENT_ID) {
+      throw new ConflictException('The QuickBooks keys are set on the server, so they cannot be changed here.');
+    }
+    if (!e.QUICKBOOKS_TOKEN_KEY) {
+      throw new ConflictException(
+        'The server has no encryption key (QUICKBOOKS_TOKEN_KEY) yet, so the keys cannot be stored safely.',
+      );
+    }
+    await this.prisma.db.$transaction(async (tx) => {
+      const before = await tx.businessSettings.findUnique({ where: { id: 1 } });
+      if (!before) throw new NotFoundException('Business settings missing; run the seed');
+      const newApp =
+        before.quickbooksClientId !== input.clientId || before.quickbooksEnvironment !== input.environment;
+      if (newApp && (await tx.quickBooksConnection.count()) > 0) {
+        throw new ConflictException(
+          'Disconnect QuickBooks before changing the Client ID or switching between sandbox and production.',
+        );
+      }
+      const secret = input.clientSecret ? tokenCrypto().encrypt(input.clientSecret) : before.quickbooksClientSecret;
+      if (!secret) throw new BadRequestException('Enter the Client Secret.');
+      const after = await tx.businessSettings.update({
+        where: { id: 1 },
+        data: {
+          quickbooksClientId: input.clientId,
+          quickbooksClientSecret: secret,
+          quickbooksEnvironment: input.environment,
+        },
+      });
+      const shown = (s: typeof before) => ({
+        quickbooksClientId: s.quickbooksClientId,
+        quickbooksEnvironment: s.quickbooksEnvironment,
+        quickbooksClientSecret: s.quickbooksClientSecret,
+      });
+      await this.audit.record(tx, {
+        entityType: 'BusinessSettings',
+        entityId: '1',
+        action: 'quickbooks_keys',
+        before: shown(before),
+        after: { ...shown(after), secretReplaced: !!input.clientSecret },
+        locationId: null,
+      });
+    });
+    this.keys.forget();
+    await this.queue.start();
+    return this.status();
   }
 
   async setMode(input: QuickBooksModeUpdateInput): Promise<QuickBooksStatusDto> {
@@ -128,8 +190,8 @@ export class QuickBooksService {
 
   /** Builds the Intuit sign-in link for the business (ONE_COMPANY) or one shop (PER_LOCATION). */
   async startConnect(input: QuickBooksConnectInput): Promise<QuickBooksConnectStartDto> {
-    if (!this.client.configured) {
-      throw new BadRequestException('QuickBooks app keys are not set on the server yet.');
+    if (!(await this.client.isConfigured())) {
+      throw new BadRequestException('QuickBooks app keys are not set yet.');
     }
     const { quickbooksMode: mode } = await this.settings();
     if (mode === 'ONE_COMPANY' && input.locationId) {
@@ -159,7 +221,7 @@ export class QuickBooksService {
       exp: Date.now() + STATE_TTL_MS,
       nonce: randomBytes(9).toString('base64url'),
     };
-    return { url: this.client.authorizeUrl(this.client.crypto.sign(state)) };
+    return { url: await this.client.authorizeUrl(this.client.crypto.sign(state)) };
   }
 
   /**
@@ -168,7 +230,7 @@ export class QuickBooksService {
    */
   async callback(query: CallbackQuery): Promise<string> {
     const fail = (code: QuickBooksCallbackError) => `${SETTINGS_PATH}?error=${code}`;
-    if (!this.client.configured) return fail('failed');
+    if (!(await this.client.isConfigured())) return fail('failed');
     const state = query.state ? this.client.crypto.verify<ConnectState>(query.state) : null;
     if (!state || state.exp < Date.now() || state.sid !== requireAuth().sessionId)
       return fail('expired');
@@ -192,7 +254,7 @@ export class QuickBooksService {
     const data = {
       realmId,
       companyName,
-      environment: this.client.environment,
+      environment: await this.client.environment(),
       accessToken: crypto.encrypt(tokens.accessToken),
       refreshToken: crypto.encrypt(tokens.refreshToken),
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
@@ -472,6 +534,23 @@ export class QuickBooksService {
     } catch {
       return null;
     }
+  }
+
+  private appKeys(
+    s: Awaited<ReturnType<QuickBooksService['settings']>>,
+    source: QuickBooksAppKeysDto['source'],
+  ): QuickBooksAppKeysDto {
+    const e = env();
+    const server = !!e.QUICKBOOKS_CLIENT_ID;
+    return {
+      source,
+      clientId: server ? `${e.QUICKBOOKS_CLIENT_ID.slice(0, 6)}…` : s.quickbooksClientId,
+      secretSet: server ? !!e.QUICKBOOKS_CLIENT_SECRET : !!s.quickbooksClientSecret,
+      environment: server ? e.QUICKBOOKS_ENVIRONMENT : s.quickbooksEnvironment === 'production' ? 'production' : 'sandbox',
+      canEdit: !server && !!e.QUICKBOOKS_TOKEN_KEY,
+      missingEncryptionKey: !e.QUICKBOOKS_TOKEN_KEY,
+      redirectUri: this.client.redirectUri(),
+    };
   }
 
   private async settings() {

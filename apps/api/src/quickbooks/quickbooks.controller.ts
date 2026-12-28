@@ -12,11 +12,13 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  quickBooksAppKeysSchema,
   quickBooksConnectSchema,
   quickBooksLocationMapSchema,
   quickBooksModeUpdateSchema,
   quickBooksPreferencesSchema,
   quickBooksSyncQuerySchema,
+  type QuickBooksAppKeysInput,
   type QuickBooksPreferencesInput,
   type QuickBooksSyncPageDto,
   type QuickBooksSyncQuery,
@@ -33,6 +35,7 @@ import { RequirePermission } from '../common/decorators';
 import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { QuickBooksClient, QuickBooksHttp } from './quickbooks.client';
+import { QuickBooksKeys } from './quickbooks.keys';
 import { QuickBooksOutbox, QuickBooksQueue } from './quickbooks.queue';
 import { QuickBooksSyncService } from './quickbooks.sync';
 import { QuickBooksService, type CallbackQuery } from './quickbooks.service';
@@ -45,6 +48,14 @@ export class QuickBooksController {
   @Get()
   status(): Promise<QuickBooksStatusDto> {
     return this.quickbooks.status();
+  }
+
+  @RequirePermission('quickbooks.manage')
+  @Put('app-keys')
+  setAppKeys(
+    @Body(new ZodValidationPipe(quickBooksAppKeysSchema)) body: QuickBooksAppKeysInput,
+  ): Promise<QuickBooksStatusDto> {
+    return this.quickbooks.setAppKeys(body);
   }
 
   @RequirePermission('quickbooks.manage')
@@ -129,6 +140,7 @@ export class QuickBooksController {
   controllers: [QuickBooksController],
   providers: [
     QuickBooksHttp,
+    QuickBooksKeys,
     QuickBooksClient,
     QuickBooksQueue,
     QuickBooksOutbox,
