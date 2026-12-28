@@ -27,6 +27,7 @@ import { UuidPipe } from '../common/uuid.pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SequencesModule } from '../sequences/sequences.module';
 import { StockModule } from '../stock/stock.controller';
+import { QuickBooksModule } from '../quickbooks/quickbooks.controller';
 import { PurchaseOrdersService } from './purchase-orders.service';
 import { SuppliersService } from './suppliers.service';
 
@@ -137,7 +138,7 @@ export class PurchaseOrdersController {
 }
 
 @Module({
-  imports: [AuditModule, SequencesModule, StockModule],
+  imports: [AuditModule, SequencesModule, StockModule, QuickBooksModule],
   controllers: [SuppliersController, PurchaseOrdersController],
   providers: [SuppliersService, PurchaseOrdersService],
   exports: [PurchaseOrdersService],

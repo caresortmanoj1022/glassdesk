@@ -1,10 +1,12 @@
 import { ConflictException, Injectable, OnModuleInit } from '@nestjs/common';
 import { APP_CONFIG, QUICKBOOKS_EXEMPT_KEY, QUICKBOOKS_WALK_IN_NAME } from '@glassdesk/shared';
-import type { Customer, Prisma, QuickBooksConnection, QuickBooksSync } from '@prisma/client';
+import type { Customer, Prisma, QuickBooksConnection, QuickBooksSync, Supplier } from '@prisma/client';
 import { runAsBackground } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  EXPENSE_ACCOUNTS_QUERY,
   INCOME_ACCOUNTS_QUERY,
+  suggestExpenseAccount,
   suggestIncomeAccount,
   suggestTaxCode,
   TAX_CODES_QUERY,
@@ -42,6 +44,9 @@ interface QboRecord {
 interface QboInvoice extends QboRecord {
   TotalAmt: number;
   CustomerRef: Ref;
+}
+interface QboBill extends QboRecord {
+  TotalAmt: number;
 }
 interface Outcome {
   qboId?: string;
@@ -104,8 +109,8 @@ class Session {
 }
 
 /**
- * Sends invoices and payments to QuickBooks Online, creating the customers and items they need on
- * the way. Runs in the queue worker, as background work (see runAsBackground).
+ * Sends invoices, payments and supplier bills to QuickBooks Online, creating the customers, vendors
+ * and items they need on the way. Runs in the queue worker, as background work (see runAsBackground).
  */
 @Injectable()
 export class QuickBooksSyncService implements QuickBooksSyncHandler, OnModuleInit {
@@ -185,6 +190,8 @@ export class QuickBooksSyncService implements QuickBooksSyncHandler, OnModuleIni
         return this.sendPayment(s, row);
       case 'Payment:void':
         return this.voidPayment(s, row);
+      case 'Bill:send':
+        return this.sendBill(s, row);
       default:
         throw new QuickBooksSetupError(`Don't know how to send ${key}`);
     }
@@ -351,6 +358,101 @@ export class QuickBooksSyncService implements QuickBooksSyncHandler, OnModuleIni
 
   // ───────── Customers, items, tax codes, locations
 
+  // ───────── Supplier bills
+
+  /**
+   * One delivery received on a purchase order becomes one bill from that supplier, at the order's
+   * costs plus the shop's GST. The row's entityId is the delivery's first stock movement; the
+   * delivery is every movement of that order received at the same moment.
+   */
+  private async sendBill(s: Session, row: QuickBooksSync): Promise<Outcome> {
+    const existing = await this.link(s, 'Bill', row.entityId);
+    if (existing) return { qboId: existing.qboId };
+    const db = this.prisma.db;
+    const first = await db.stockMovement.findUnique({
+      where: { id: row.entityId },
+      select: { createdAt: true, note: true, orderLine: { select: { orderId: true } } },
+    });
+    if (!first?.orderLine) throw new QuickBooksSetupError('The delivery no longer exists.');
+    const orderId = first.orderLine.orderId;
+    const [order, delivery, earlier] = await Promise.all([
+      db.purchaseOrder.findUnique({
+        where: { id: orderId },
+        include: { supplier: true, location: { include: { defaultTaxRate: true } } },
+      }),
+      db.stockMovement.findMany({
+        where: { createdAt: first.createdAt, orderLine: { orderId } },
+        include: { item: true, orderLine: true },
+        orderBy: { orderLine: { sortOrder: 'asc' } },
+      }),
+      db.stockMovement.findMany({
+        where: { createdAt: { lt: first.createdAt }, orderLine: { orderId } },
+        distinct: ['createdAt'],
+        select: { createdAt: true },
+      }),
+    ]);
+    if (!order) throw new QuickBooksSetupError('The purchase order no longer exists.');
+
+    const vendorRef = await this.vendor(s, order.supplier);
+    // "PO12-2": the second delivery on order #12. The office can put the supplier's invoice number there instead.
+    const docNumber = `PO${order.number}-${earlier.length + 1}`;
+    const [already] = await s.query<QboBill>(
+      'Bill',
+      `select * from Bill where DocNumber = ${q(docNumber)} and VendorRef = ${q(vendorRef)}`,
+    );
+    const rate = order.location.defaultTaxRate;
+    const tax = { taxable: true, taxRateBps: rate.isActive ? rate.rateBps : 0, taxCode: rate.code };
+    let saved = already;
+    if (!saved) {
+      const taxCode = (await this.taxCodes(s, [tax]))[taxKey(tax)];
+      const account = await this.expenseAccount(s);
+      saved = await s.post<QboBill>('Bill', {
+        DocNumber: docNumber,
+        TxnDate: businessDay(first.createdAt),
+        VendorRef: { value: vendorRef },
+        GlobalTaxCalculation: 'TaxExcluded',
+        Line: delivery.map((m) => {
+          const theirs = m.orderLine?.supplierCode ? ` (their no. ${m.orderLine.supplierCode})` : '';
+          return {
+            DetailType: 'AccountBasedExpenseLineDetail',
+            Amount: dollars(m.valueCents),
+            Description: `${m.item.code} ${m.item.name} × ${Number(m.quantity)}${theirs}`.slice(0, 4000),
+            AccountBasedExpenseLineDetail: { AccountRef: { value: account }, TaxCodeRef: { value: taxCode } },
+          };
+        }),
+        PrivateNote: [
+          `From GlassDesk, purchase order #${order.number}`,
+          order.supplierReference && `their order ${order.supplierReference}`,
+          first.note,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+          .slice(0, 4000),
+        ...this.department(s, order.location.quickbooksLocationId),
+      });
+    }
+    await this.saveLink(s, 'Bill', row.entityId, saved);
+    const ours = delivery.reduce((sum, m) => sum + m.valueCents + Math.round((m.valueCents * tax.taxRateBps) / 10_000), 0);
+    return {
+      qboId: saved.Id,
+      warning:
+        Math.abs(saved.TotalAmt - dollars(ours)) > 0.001
+          ? `QuickBooks shows a total of $${saved.TotalAmt.toFixed(2)}; this delivery is $${dollars(ours).toFixed(2)} with GST. Check the bill in QuickBooks.`
+          : null,
+    };
+  }
+
+  /** The supplier as a QuickBooks vendor, linked or created once. */
+  private vendor(s: Session, supplier: Supplier): Promise<string> {
+    return this.ensure(s, 'Supplier', supplier.id, 'Vendor', qboName(supplier.name, 100), (name) => ({
+      DisplayName: name,
+      CompanyName: supplier.name.slice(0, 100),
+      ...(supplier.email ? { PrimaryEmailAddr: { Address: supplier.email } } : {}),
+      ...(supplier.phone ? { PrimaryPhone: { FreeFormNumber: supplier.phone.slice(0, 30) } } : {}),
+      ...(supplier.accountNumber ? { AcctNum: supplier.accountNumber.slice(0, 100) } : {}),
+    }));
+  }
+
   private async walkInsGrouped(): Promise<boolean> {
     const settings = await this.prisma.db.businessSettings.findUnique({ where: { id: 1 } });
     return settings?.quickbooksWalkIns === 'GROUPED';
@@ -414,13 +516,13 @@ export class QuickBooksSyncService implements QuickBooksSyncHandler, OnModuleIni
     s: Session,
     linkType: string,
     linkId: string,
-    entity: 'Customer' | 'Item',
+    entity: 'Customer' | 'Item' | 'Vendor',
     name: string,
     body: (name: string) => object,
   ): Promise<string> {
     const link = await this.link(s, linkType, linkId);
     if (link) return link.qboId;
-    const nameField = entity === 'Customer' ? 'DisplayName' : 'Name';
+    const nameField = entity === 'Item' ? 'Name' : 'DisplayName';
     let saved: QboRecord;
     try {
       saved = await s.post<QboRecord>(entity, body(name));
@@ -447,11 +549,25 @@ export class QuickBooksSyncService implements QuickBooksSyncHandler, OnModuleIni
     return pick.Id;
   }
 
+  /** The account supplier bills are recorded in: the owner's choice, or cost of goods sold picked once. */
+  private async expenseAccount(s: Session): Promise<string> {
+    if (s.conn.expenseAccountId) return s.conn.expenseAccountId;
+    const pick = suggestExpenseAccount(await s.query<QboAccount>('Account', EXPENSE_ACCOUNTS_QUERY));
+    if (!pick) {
+      throw new QuickBooksSetupError(
+        'QuickBooks has no cost of goods sold or expense account for supplier bills. Choose one in Settings → QuickBooks, then retry.',
+      );
+    }
+    await this.prisma.db.quickBooksConnection.update({ where: { id: s.conn.id }, data: { expenseAccountId: pick.Id } });
+    s.conn.expenseAccountId = pick.Id;
+    return pick.Id;
+  }
+
   /**
    * QuickBooks tax codes for these lines: the owner's choice, or matched by name ("GST", "Exempt")
    * and kept on the connection.
    */
-  private async taxCodes(s: Session, lines: InvoiceRow['lines']): Promise<TaxCodeMap> {
+  private async taxCodes(s: Session, lines: TaxedLine[]): Promise<TaxCodeMap> {
     const map: TaxCodeMap = { ...((s.conn.taxCodeMap as TaxCodeMap | null) ?? {}) };
     const missing = [...new Set(lines.map(taxKey))].filter((k) => !map[k]);
     if (!missing.length) return map;
@@ -492,7 +608,13 @@ export class QuickBooksSyncService implements QuickBooksSyncHandler, OnModuleIni
   }
 }
 
-function taxKey(line: { taxable: boolean; taxRateBps: number; taxCode: string | null }): string {
+interface TaxedLine {
+  taxable: boolean;
+  taxRateBps: number;
+  taxCode: string | null;
+}
+
+function taxKey(line: TaxedLine): string {
   return line.taxable && line.taxRateBps > 0 && line.taxCode ? line.taxCode : EXEMPT;
 }
 

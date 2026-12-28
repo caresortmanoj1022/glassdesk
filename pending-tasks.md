@@ -117,7 +117,8 @@ Material from the client:
 - [x] BullMQ sync of invoices and payments (with the customers and items they need), tagged by location: sent a few seconds after saving; voids follow; payments wait for their invoices; re-sent when applied to more invoices
 - [x] Owner settings: walk-ins as their own QuickBooks customers or grouped under "Walk-in customers"; "send from" date (set on first connect)
 - [x] Sync log on Settings → QuickBooks: waiting / failed counts, QuickBooks' own error text, "Try again"; existing QuickBooks customers and items with the same name are linked, not copied; warning when QuickBooks' total differs
-- [ ] Supplier bills from deliveries received on purchase orders
+- [x] Supplier bills: each delivery received on a purchase order becomes one QuickBooks bill from that supplier (vendor created or linked), at the order's costs plus the shop's GST, tagged with the shop, bill no. "PO12-2"; account picked automatically (cost of goods sold) and changeable on the accounts card (decided 28 Dec 2026)
+- [ ] Client to confirm: GST added to every bill (a supplier that charges none would need its bill fixed in QuickBooks), and one bill per delivery
 - [x] Choose the income account and tax codes by hand: Settings → QuickBooks, one card per connected company; picked automatically (a "Sales" account, tax codes by name) until the owner saves; applies to what is sent from then on
 - [ ] Try it against a real Intuit sandbox company
 

@@ -85,7 +85,8 @@ export class QuickBooksQueue implements OnApplicationBootstrap {
 }
 
 export interface OutboxEntry {
-  entityType: 'Invoice' | 'Payment';
+  /** Bill: one delivery received on a purchase order; entityId is its first stock movement. */
+  entityType: 'Invoice' | 'Payment' | 'Bill';
   entityId: string;
   action: 'send' | 'void';
   /** The shop the record belongs to. */

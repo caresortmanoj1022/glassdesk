@@ -27,9 +27,12 @@ class FakeQuickBooks {
     Invoice: [],
     Payment: [],
     Vendor: [],
+    Bill: [],
     Account: [
       { Id: '79', SyncToken: '0', Name: 'Services', AccountType: 'Income' },
       { Id: '80', SyncToken: '0', Name: 'Sales of Product Income', AccountType: 'Income' },
+      { Id: '90', SyncToken: '0', Name: 'Cost of Goods Sold', AccountType: 'Cost of Goods Sold' },
+      { Id: '91', SyncToken: '0', Name: 'Supplies', AccountType: 'Expense' },
     ],
     TaxCode: [
       { Id: '4', SyncToken: '0', Name: 'GST', Active: true },
@@ -82,9 +85,11 @@ class FakeQuickBooks {
       list.splice(list.indexOf(current), 1, updated);
       return json(200, { [entity]: updated });
     }
-    const nameField = entity === 'Customer' ? 'DisplayName' : entity === 'Item' ? 'Name' : null;
+    const nameField = entity === 'Customer' || entity === 'Vendor' ? 'DisplayName' : entity === 'Item' ? 'Name' : null;
     if (nameField) {
-      const names = [...list, ...(entity === 'Customer' ? this.store.Vendor! : [])].map((r) => r[nameField] ?? r.DisplayName);
+      // Customer and vendor names share one list in QuickBooks.
+      const others = entity === 'Customer' ? this.store.Vendor! : entity === 'Vendor' ? this.store.Customer! : [];
+      const names = [...list, ...others].map((r) => r[nameField] ?? r.DisplayName);
       if (names.includes(body[nameField])) {
         return json(400, { Fault: { Error: [{ Message: 'Duplicate Name Exists Error', code: '6240' }] } });
       }
@@ -96,6 +101,12 @@ class FakeQuickBooks {
       const tax = lines.reduce((s, l) => s + (l.SalesItemLineDetail.TaxCodeRef.value === '4' ? Math.round(l.Amount * 5) / 100 : 0), 0);
       rec.TotalAmt = Math.round((sub + tax + this.totalSkew) * 100) / 100;
     }
+    if (entity === 'Bill') {
+      const lines = body.Line as { Amount: number; AccountBasedExpenseLineDetail: { TaxCodeRef: { value: string } } }[];
+      const sub = lines.reduce((s, l) => s + l.Amount, 0);
+      const tax = lines.reduce((s, l) => s + (l.AccountBasedExpenseLineDetail.TaxCodeRef.value === '4' ? Math.round(l.Amount * 5) / 100 : 0), 0);
+      rec.TotalAmt = Math.round((sub + tax) * 100) / 100;
+    }
     list.push(rec);
     return json(200, { [entity]: rec });
   }
@@ -105,7 +116,7 @@ class FakeQuickBooks {
     const conditions = [...sql.matchAll(/(\w+) = '((?:\\'|[^'])*)'/g)].map((m) => [m[1]!, m[2]!.replace(/\\'/g, "'")] as const);
     const rows = this.store[entity]!.filter((r) =>
       conditions.every(([field, value]) =>
-        field === 'CustomerRef' ? (r.CustomerRef as { value: string } | undefined)?.value === value : String(r[field]) === value,
+        field.endsWith('Ref') ? (r[field] as { value: string } | undefined)?.value === value : String(r[field]) === value,
       ),
     );
     return { [entity]: rows };
@@ -408,7 +419,12 @@ describe('choosing the income account and tax codes', () => {
         { id: '6', name: 'Exempt' },
         { id: '4', name: 'GST' },
       ],
+      expenseAccounts: [
+        { id: '90', name: 'Cost of Goods Sold' },
+        { id: '91', name: 'Supplies' },
+      ],
       incomeAccountId: '80',
+      expenseAccountId: '90',
       taxes: [
         { key: 'GST', label: 'GST (5%)', taxCodeId: '4' },
         { key: 'EXEMPT', label: 'No tax', taxCodeId: '6' },
@@ -422,21 +438,108 @@ describe('choosing the income account and tax codes', () => {
     qbo.store.TaxCode!.push({ Id: '7', SyncToken: '0', Name: 'Zero-rated', Active: true });
     const { id, url } = await accounting();
 
-    expect((await owner.put(url, { incomeAccountId: '999', taxCodes: { GST: '4', EXEMPT: '7' } })).status).toBe(400);
-    expect((await owner.put(url, { incomeAccountId: '79', taxCodes: { GST: '4' } })).status).toBe(400);
-    expect((await owner.put(url, { incomeAccountId: '79', taxCodes: { GST: '999', EXEMPT: '7' } })).status).toBe(400);
-    expect((await manager.put(url, { incomeAccountId: '79', taxCodes: { GST: '4', EXEMPT: '7' } })).status).toBe(403);
+    expect((await owner.put(url, { incomeAccountId: '999', expenseAccountId: '91', taxCodes: { GST: '4', EXEMPT: '7' } })).status).toBe(400);
+    expect((await owner.put(url, { incomeAccountId: '79', expenseAccountId: '91', taxCodes: { GST: '4' } })).status).toBe(400);
+    expect((await owner.put(url, { incomeAccountId: '79', expenseAccountId: '91', taxCodes: { GST: '999', EXEMPT: '7' } })).status).toBe(400);
+    expect((await owner.put(url, { incomeAccountId: '79', expenseAccountId: '79', taxCodes: { GST: '4', EXEMPT: '7' } })).status).toBe(400);
+    const choice = { incomeAccountId: '79', expenseAccountId: '91', taxCodes: { GST: '4', EXEMPT: '7' } };
+    expect((await manager.put(url, choice)).status).toBe(403);
 
-    const res = await owner.put(url, { incomeAccountId: '79', taxCodes: { GST: '4', EXEMPT: '7' } });
+    const res = await owner.put(url, choice);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ incomeAccountId: '79', saved: true, taxes: [{ taxCodeId: '4' }, { taxCodeId: '7' }] });
+    expect(res.body).toMatchObject({ incomeAccountId: '79', expenseAccountId: '91', saved: true, taxes: [{ taxCodeId: '4' }, { taxCodeId: '7' }] });
     expect(await prisma.system.auditLog.findFirst({ where: { entityId: id, action: 'quickbooks_accounting' } })).toMatchObject({
-      after: { incomeAccountId: '79', taxCodeMap: { GST: '4', EXEMPT: '7' } },
+      after: { incomeAccountId: '79', expenseAccountId: '91', taxCodeMap: { GST: '4', EXEMPT: '7' } },
     });
 
     await invoice();
     await sendAll();
     expect(qbo.all('Item')).toEqual([expect.objectContaining({ IncomeAccountRef: { value: '79' } })]);
     expect((await rows())[0]).toMatchObject({ status: 'SENT' });
+  });
+});
+
+describe('supplier bills', () => {
+  /** A placed order at location A: 2 windshields at $250 (their no. FW04512) and 10 urethane at $12.50. */
+  async function placedOrder() {
+    const db = prisma.system;
+    const part = (code: string, name: string, defaultPriceCents: number) =>
+      db.catalogItem.upsert({ where: { code }, update: {}, create: { kind: 'PART', code, name, defaultPriceCents, trackInventory: true } });
+    const glass = await part('WS-100', 'Windshield', 40000);
+    const urethane = await part('URE-1', 'Urethane', 3500);
+    const supplier =
+      (await db.supplier.findFirst({ where: { name: 'Prairie Glass Supply' } })) ??
+      (await db.supplier.create({ data: { name: 'Prairie Glass Supply', email: 'orders@prairie.test', accountNumber: 'PAG-1' } }));
+    const draft = await manager.post('/purchase-orders', {
+      supplierId: supplier.id,
+      supplierReference: 'SO-881',
+      lines: [
+        { itemId: glass.id, quantity: 2, unitCostCents: 25000, supplierCode: 'FW04512' },
+        { itemId: urethane.id, quantity: 10, unitCostCents: 1250 },
+      ],
+    });
+    expect(draft.status, JSON.stringify(draft.body)).toBe(201);
+    const placed = await manager.post(`/purchase-orders/${draft.body.id}/place`);
+    expect(placed.status).toBe(200);
+    return placed.body as { id: string; number: number; lines: { id: string }[] };
+  }
+
+  it('sends each delivery as a bill from the supplier, with GST, once', async () => {
+    const early = await placedOrder();
+    await manager.post(`/purchase-orders/${early.id}/receive`, { lines: [{ lineId: early.lines[1]!.id, quantity: 1 }] });
+    expect(await rows()).toHaveLength(0); // not connected yet
+
+    await connect();
+    await prisma.system.location.update({ where: { id: fx.locA }, data: { quickbooksLocationId: '2', quickbooksLocationName: 'Nisku' } });
+    const po = await placedOrder();
+    const [ws, ure] = po.lines;
+    const first = await manager.post(`/purchase-orders/${po.id}/receive`, {
+      lines: [
+        { lineId: ws!.id, quantity: 1, unitCostCents: 26000 },
+        { lineId: ure!.id, quantity: 10 },
+      ],
+      note: 'Packing slip 4471',
+    });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const [row] = await rows();
+    expect(row).toMatchObject({ entityType: 'Bill', action: 'send', status: 'PENDING', locationId: fx.locA, label: `Bill · PO #${po.number} · Prairie Glass Supply` });
+
+    await run(row!.id);
+    await run(row!.id);
+    expect(qbo.all('Vendor')).toEqual([
+      expect.objectContaining({ DisplayName: 'Prairie Glass Supply', PrimaryEmailAddr: { Address: 'orders@prairie.test' }, AcctNum: 'PAG-1' }),
+    ]);
+    expect(qbo.all('Bill')).toHaveLength(1);
+    const [bill] = qbo.all('Bill');
+    expect(bill).toMatchObject({
+      DocNumber: `PO${po.number}-1`,
+      VendorRef: { value: qbo.all('Vendor')[0]!.Id },
+      GlobalTaxCalculation: 'TaxExcluded',
+      DepartmentRef: { value: '2' },
+      TotalAmt: 404.25, // $260 + $125, plus 5% GST
+    });
+    expect(bill!.PrivateNote).toContain('SO-881');
+    expect(bill!.PrivateNote).toContain('Packing slip 4471');
+    expect(bill!.Line).toEqual([
+      expect.objectContaining({
+        Amount: 260,
+        Description: 'WS-100 Windshield × 1 (their no. FW04512)',
+        AccountBasedExpenseLineDetail: { AccountRef: { value: '90' }, TaxCodeRef: { value: '4' } },
+      }),
+      expect.objectContaining({ Amount: 125, Description: 'URE-1 Urethane × 10' }),
+    ]);
+    expect(await prisma.system.quickBooksSync.findUniqueOrThrow({ where: { id: row!.id } })).toMatchObject({ status: 'SENT', warning: null, qboId: bill!.Id });
+
+    // The rest arrives: a second bill, same vendor.
+    await manager.post(`/purchase-orders/${po.id}/receive`, { lines: [{ lineId: ws!.id, quantity: 1 }] });
+    await sendAll();
+    expect(qbo.all('Vendor')).toHaveLength(1);
+    expect(qbo.all('Bill').map((b) => [b.DocNumber, b.TotalAmt])).toEqual([
+      [`PO${po.number}-1`, 404.25],
+      [`PO${po.number}-2`, 262.5],
+    ]);
+
+    const log = await owner.get('/quickbooks/syncs');
+    expect(log.body.items[0]).toMatchObject({ entityType: 'Bill', link: `/ordering/${po.id}` });
   });
 });

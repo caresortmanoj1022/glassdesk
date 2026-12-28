@@ -33,7 +33,10 @@ import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { BUSINESS_SCOPE, QuickBooksAuthError, QuickBooksClient } from './quickbooks.client';
 import {
+  EXPENSE_ACCOUNTS_QUERY,
   INCOME_ACCOUNTS_QUERY,
+  onlyTypes,
+  suggestExpenseAccount,
   suggestIncomeAccount,
   suggestTaxCode,
   TAX_CODES_QUERY,
@@ -353,12 +356,24 @@ export class QuickBooksService {
       ? await this.prisma.db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, customerId: true } })
       : [];
     const customerOf = new Map(payments.map((p) => [p.id, p.customerId]));
+    const billIds = page.filter((r) => r.entityType === 'Bill').map((r) => r.entityId);
+    const deliveries = billIds.length
+      ? await this.prisma.db.stockMovement.findMany({
+          where: { id: { in: billIds } },
+          select: { id: true, orderLine: { select: { orderId: true } } },
+        })
+      : [];
+    const orderOf = new Map(deliveries.map((m) => [m.id, m.orderLine?.orderId]));
     const link = (r: (typeof page)[number]) =>
       r.entityType === 'Invoice'
         ? `/invoices/${r.entityId}`
-        : customerOf.has(r.entityId)
-          ? `/customers/${customerOf.get(r.entityId)}`
-          : null;
+        : r.entityType === 'Bill'
+          ? orderOf.get(r.entityId)
+            ? `/ordering/${orderOf.get(r.entityId)}`
+            : null
+          : customerOf.has(r.entityId)
+            ? `/customers/${customerOf.get(r.entityId)}`
+            : null;
     return {
       items: page.map(
         (r): QuickBooksSyncDto => ({
@@ -431,15 +446,18 @@ export class QuickBooksService {
       id && list.some((o) => o.Id === id) ? id : null;
     return {
       connectionId: conn.id,
-      incomeAccounts: lists.accounts.map((a) => ({ id: a.Id, name: a.FullyQualifiedName ?? a.Name })),
+      incomeAccounts: lists.accounts.map(option),
+      expenseAccounts: lists.expenses.map(option),
       taxCodes: lists.codes.map((c) => ({ id: c.Id, name: c.Name })),
       incomeAccountId:
         known(conn.incomeAccountId, lists.accounts) ?? suggestIncomeAccount(lists.accounts)?.Id ?? null,
+      expenseAccountId:
+        known(conn.expenseAccountId, lists.expenses) ?? suggestExpenseAccount(lists.expenses)?.Id ?? null,
       taxes: taxes.map((t) => ({
         ...t,
         taxCodeId: known(savedMap[t.key], lists.codes) ?? suggestTaxCode(lists.codes, t.key)?.Id ?? null,
       })),
-      saved: !!conn.incomeAccountId && taxes.every((t) => !!savedMap[t.key]),
+      saved: !!conn.incomeAccountId && !!conn.expenseAccountId && taxes.every((t) => !!savedMap[t.key]),
     };
   }
 
@@ -449,6 +467,9 @@ export class QuickBooksService {
     const [lists, taxes] = await Promise.all([this.accountingLists(conn), this.taxKeys()]);
     if (!lists.accounts.some((a) => a.Id === input.incomeAccountId)) {
       throw new BadRequestException('That income account is not in QuickBooks (or is inactive there).');
+    }
+    if (!lists.expenses.some((a) => a.Id === input.expenseAccountId)) {
+      throw new BadRequestException('That account for supplier bills is not in QuickBooks (or is inactive there).');
     }
     const map: Record<string, string> = {};
     for (const t of taxes) {
@@ -464,14 +485,18 @@ export class QuickBooksService {
       if (!before) throw new NotFoundException('QuickBooks connection not found');
       await tx.quickBooksConnection.update({
         where: { id: conn.id },
-        data: { incomeAccountId: input.incomeAccountId, taxCodeMap: map },
+        data: { incomeAccountId: input.incomeAccountId, expenseAccountId: input.expenseAccountId, taxCodeMap: map },
       });
       await this.audit.record(tx, {
         entityType: 'QuickBooksConnection',
         entityId: conn.id,
         action: 'quickbooks_accounting',
-        before: { incomeAccountId: before.incomeAccountId, taxCodeMap: before.taxCodeMap },
-        after: { incomeAccountId: input.incomeAccountId, taxCodeMap: map },
+        before: {
+          incomeAccountId: before.incomeAccountId,
+          expenseAccountId: before.expenseAccountId,
+          taxCodeMap: before.taxCodeMap,
+        },
+        after: { incomeAccountId: input.incomeAccountId, expenseAccountId: input.expenseAccountId, taxCodeMap: map },
         locationId: conn.locationId,
       });
     });
@@ -486,13 +511,15 @@ export class QuickBooksService {
 
   private async accountingLists(conn: QuickBooksConnection) {
     return this.withAccess(conn, async (token) => {
-      const [accounts, codes] = await Promise.all([
+      const [accounts, expenses, codes] = await Promise.all([
         this.client.query<{ Account?: QboAccount[] }>(conn.realmId, token, INCOME_ACCOUNTS_QUERY),
+        this.client.query<{ Account?: QboAccount[] }>(conn.realmId, token, EXPENSE_ACCOUNTS_QUERY),
         this.client.query<{ TaxCode?: QboTaxCode[] }>(conn.realmId, token, TAX_CODES_QUERY),
       ]);
       const byName = (a: { Name: string }, b: { Name: string }) => a.Name.localeCompare(b.Name);
       return {
-        accounts: (accounts.QueryResponse.Account ?? []).sort(byName),
+        accounts: onlyTypes(accounts.QueryResponse.Account ?? [], 'Income').sort(byName),
+        expenses: onlyTypes(expenses.QueryResponse.Account ?? [], 'Cost of Goods Sold', 'Expense').sort(byName),
         codes: (codes.QueryResponse.TaxCode ?? []).filter((c) => c.Active !== false).sort(byName),
       };
     });
@@ -657,6 +684,8 @@ export class QuickBooksService {
     return s;
   }
 }
+
+const option = (a: QboAccount) => ({ id: a.Id, name: a.FullyQualifiedName ?? a.Name });
 
 function toDto(c: QuickBooksConnection, connectedByName: string | null): QuickBooksConnectionDto {
   return {

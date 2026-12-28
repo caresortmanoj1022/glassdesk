@@ -914,6 +914,8 @@ model QuickBooksConnection {
   lastError             String?                    @map("last_error")
   /// Income account new price list items are created with in QuickBooks (picked automatically, owner can change)
   incomeAccountId       String?                    @map("income_account_id")
+  /// Expense (or cost of goods sold) account supplier bills are recorded in
+  expenseAccountId      String?                    @map("expense_account_id")
   /// GlassDesk tax code (e.g. "GST", plus "EXEMPT") -> QuickBooks TaxCode id
   taxCodeMap            Json?                      @map("tax_code_map")
   connectedById         String                     @map("connected_by_id") @db.Uuid

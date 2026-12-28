@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  APP_CONFIG,
   OPEN_PURCHASE_ORDER_STATUSES,
   type JobPartOnOrderDto,
   type PurchaseOrderCloseInput,
@@ -16,6 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Tx } from '../prisma/types';
+import { QuickBooksOutbox } from '../quickbooks/quickbooks.queue';
 import { SequencesService } from '../sequences/sequences.service';
 import { StockService } from '../stock/stock.service';
 
@@ -63,6 +65,7 @@ export class PurchaseOrdersService {
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
     private readonly stock: StockService,
+    private readonly quickbooks: QuickBooksOutbox,
   ) {}
 
   async list(q: PurchaseOrderListQuery): Promise<PurchaseOrderSummaryDto[]> {
@@ -224,6 +227,7 @@ export class PurchaseOrdersService {
         // One time for the whole delivery, so its lines group together on the order.
         const at = new Date();
         const posted: { lineId: string; itemId: string; quantity: number; valueCents: number }[] = [];
+        let firstMovementId: string | null = null;
         for (const r of [...input.lines].sort((a, b) => a.lineId.localeCompare(b.lineId))) {
           const line = lines.find((l) => l.id === r.lineId);
           if (!line) throw new BadRequestException('A line is not on this order');
@@ -240,12 +244,25 @@ export class PurchaseOrdersService {
             note: `PO #${before.number}${input.note ? `: ${input.note}` : ''}`,
             at,
           });
+          firstMovementId ??= m.id;
           line.movements.push({ quantity: m.quantity });
           posted.push({ lineId: line.id, itemId: line.itemId, quantity: toQty(r.quantity), valueCents: m.valueCents });
         }
         const complete = lines.every((l) => received(l) >= toMilli(l.quantity));
         const after = await tx.purchaseOrder.update({ where: { id }, data: { status: complete ? 'RECEIVED' : 'PARTLY_RECEIVED' } });
         await this.audit.record(tx, { entityType: 'PurchaseOrder', entityId: id, action: 'receive', before, after: { ...after, delivered: posted }, locationId: before.locationId });
+        // Each delivery becomes one supplier bill in QuickBooks.
+        if (firstMovementId) {
+          const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: before.supplierId }, select: { name: true } });
+          await this.quickbooks.record(tx, {
+            entityType: 'Bill',
+            entityId: firstMovementId,
+            action: 'send',
+            locationId: before.locationId,
+            label: `Bill · PO #${before.number} · ${supplier.name}`,
+            day: new Intl.DateTimeFormat('en-CA', { timeZone: APP_CONFIG.defaultTimezone }).format(at),
+          });
+        }
       },
       { timeout: TIMEOUT_MS },
     );

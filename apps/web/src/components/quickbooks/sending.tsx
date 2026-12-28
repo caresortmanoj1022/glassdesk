@@ -51,7 +51,8 @@ export function SendingCard({ status, onError }: { status: QuickBooksStatusDto; 
       <h2 className="font-semibold">What is sent</h2>
       <p className="mt-1 text-sm text-muted">
         New invoices and payments go to QuickBooks by themselves, a few seconds after they are saved, with the
-        customers and price list items they need. Voiding one here voids it there too.
+        customers and price list items they need. Voiding one here voids it there too. Each delivery received on a
+        purchase order goes as a bill from that supplier, at the order&apos;s costs plus GST.
       </p>
 
       <div className="mt-4 flex flex-col gap-2" role="radiogroup" aria-label="Walk-in customers in QuickBooks">
