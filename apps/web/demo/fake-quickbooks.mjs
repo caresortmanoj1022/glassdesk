@@ -22,9 +22,13 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
     Item: [],
     Invoice: [],
     Payment: [],
+    Vendor: [],
+    Bill: [],
     Account: [
       { Id: '79', SyncToken: '0', Name: 'Services', AccountType: 'Income' },
       { Id: '80', SyncToken: '0', Name: 'Sales of Product Income', AccountType: 'Income' },
+      { Id: '90', SyncToken: '0', Name: 'Cost of Goods Sold', AccountType: 'Cost of Goods Sold' },
+      { Id: '91', SyncToken: '0', Name: 'Supplies', AccountType: 'Expense' },
     ],
     TaxCode: [
       { Id: '4', SyncToken: '0', Name: 'GST', Active: true },
@@ -41,7 +45,7 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
     const entity = /from (\w+)/i.exec(sql)[1];
     const conditions = [...sql.matchAll(/(\w+) = '((?:\\'|[^'])*)'/g)].map((m) => [m[1], m[2].replace(/\\'/g, "'")]);
     const rows = (store[entity] ?? []).filter((r) =>
-      conditions.every(([field, value]) => (field === 'CustomerRef' ? r.CustomerRef?.value === value : String(r[field]) === value)),
+      conditions.every(([field, value]) => (field.endsWith('Ref') ? r[field]?.value === value : String(r[field]) === value)),
     );
     return { [entity]: rows };
   }
@@ -61,14 +65,22 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
       list.splice(list.indexOf(current), 1, updated);
       return [200, { [entity]: updated }];
     }
-    const field = entity === 'Customer' ? 'DisplayName' : entity === 'Item' ? 'Name' : null;
-    if (field && list.some((r) => r[field] === body[field])) {
+    const field = entity === 'Customer' || entity === 'Vendor' ? 'DisplayName' : entity === 'Item' ? 'Name' : null;
+    // Customer and vendor names share one list in QuickBooks.
+    const others = entity === 'Customer' ? store.Vendor : entity === 'Vendor' ? store.Customer : [];
+    if (field && [...list, ...others].some((r) => r[field] === body[field])) {
       return [400, { Fault: { Error: [{ Message: 'Duplicate Name Exists Error', code: '6240' }] } }];
     }
     const rec = { ...body, Id: String(next++), SyncToken: '0' };
     if (entity === 'Invoice') {
       const sub = rec.Line.reduce((s, l) => s + l.Amount, 0);
       const tax = rec.Line.reduce((s, l) => s + (l.SalesItemLineDetail.TaxCodeRef.value === '4' ? Math.round(l.Amount * 5) / 100 : 0), 0);
+      rec.TotalAmt = Math.round((sub + tax) * 100) / 100;
+      rec.TaxAmt = Math.round(tax * 100) / 100;
+    }
+    if (entity === 'Bill') {
+      const sub = rec.Line.reduce((s, l) => s + l.Amount, 0);
+      const tax = rec.Line.reduce((s, l) => s + (l.AccountBasedExpenseLineDetail.TaxCodeRef.value === '4' ? Math.round(l.Amount * 5) / 100 : 0), 0);
       rec.TotalAmt = Math.round((sub + tax) * 100) / 100;
       rec.TaxAmt = Math.round(tax * 100) / 100;
     }
@@ -83,7 +95,7 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
       'Sign in to QuickBooks (stand-in)',
       `<p class="note">Practice stand-in for Intuit's sign-in page. Nothing leaves this computer.</p>
        <div class="card"><h2>Allow access to ${esc(COMPANY)}?</h2>
-       <p>The shop app wants to send invoices, payments, customers and items to this company.</p>
+       <p>The shop app wants to send invoices, payments, supplier bills, customers, vendors and items to this company.</p>
        <a class="btn" href="${esc(back)}">Allow</a></div>`,
     );
   }
@@ -107,6 +119,16 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
       (r.Line ?? []).map((l) => `Invoice ${esc(store.Invoice.find((i) => i.Id === l.LinkedTxn[0].TxnId)?.DocNumber)} · ${money(l.Amount)}`).join('<br>'),
       r.Voided ? 'Void' : '',
     ]);
+    const bills = rows(store.Bill, (r) => [
+      esc(r.DocNumber),
+      esc(nameOf('Vendor', r.VendorRef?.value)),
+      esc(r.TxnDate),
+      r.DepartmentRef ? esc(nameOf('Department', r.DepartmentRef.value)) : '—',
+      r.Line.map((l) => `${esc(l.Description)} · ${money(l.Amount)} · ${esc(nameOf('Account', l.AccountBasedExpenseLineDetail.AccountRef.value))}`).join('<br>'),
+      money(r.TaxAmt),
+      `<b>${money(r.TotalAmt)}</b>`,
+    ]);
+    const vendors = rows(store.Vendor, (r) => [esc(r.DisplayName), esc(r.PrimaryEmailAddr?.Address), esc(r.AcctNum)]);
     const customers = rows(store.Customer, (r) => [esc(r.DisplayName), esc(r.PrimaryEmailAddr?.Address), esc(r.PrimaryPhone?.FreeFormNumber)]);
     const items = rows(store.Item, (r) => [esc(r.Name), esc(r.Sku), esc(r.Type), money(r.UnitPrice)]);
     return page(
@@ -114,6 +136,8 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
       `<p class="note">Practice stand-in for QuickBooks Online: this is what it received from the shop app.</p>
        <h2>Invoices</h2><table><tr><th>No.</th><th>Customer</th><th>Date</th><th>Location</th><th>Lines</th><th>GST</th><th>Total</th><th></th></tr>${invoices}</table>
        <h2>Payments</h2><table><tr><th>Customer</th><th>Date</th><th>Amount</th><th>Paid</th><th></th></tr>${payments}</table>
+       <h2>Bills</h2><table><tr><th>Bill no.</th><th>Vendor</th><th>Date</th><th>Location</th><th>Lines</th><th>GST</th><th>Total</th></tr>${bills}</table>
+       <h2>Vendors</h2><table><tr><th>Name</th><th>Email</th><th>Account no.</th></tr>${vendors}</table>
        <h2>Customers</h2><table><tr><th>Name</th><th>Email</th><th>Phone</th></tr>${customers}</table>
        <h2>Products and services</h2><table><tr><th>Name</th><th>SKU</th><th>Type</th><th>Price</th></tr>${items}</table>`,
     );

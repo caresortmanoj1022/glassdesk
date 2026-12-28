@@ -276,6 +276,79 @@ export const SCENES = {
     },
   },
 
+  // ───────── Milestone 8: QuickBooks app keys, accounts and supplier bills (28 Dec 2026), against the
+  // local stand-in. For reviewing the work, not for the client. Start the app WITHOUT QuickBooks keys
+  // in .env (the scene types them in), with QUICKBOOKS_TOKEN_KEY and QUICKBOOKS_STANDIN_URL=http://localhost:4555.
+  'quickbooks-bills': {
+    title: 'QuickBooks keys, accounts and supplier bills (practice stand-in)',
+    milestone: 8,
+    async prepare() {
+      const server = await startFakeQuickBooks();
+      const manager = await apiAs('manager.nisku@example.com');
+      const orders = await ok(await manager.get('/api/purchase-orders?status=open'), 'orders');
+      const order = (orders.items ?? orders).find((o) => o.supplier?.name === 'Prairie Glass Distributors') ?? (orders.items ?? orders)[0];
+      await manager.dispose();
+      if (!order) throw new Error('No open purchase order; rebuild with pnpm demo:db');
+      return { server, order };
+    },
+    async run(page, d, { server, order }) {
+      try {
+        await d.login('owner@example.com');
+        await d.caption('QuickBooks, shown with a practice stand-in for QuickBooks (not the real one)', 3000);
+        await d.click(d.nav('Settings'), 1000);
+        await d.click(page.getByRole('link', { name: /QuickBooks/ }), 1500);
+        await d.caption('New: the owner enters the QuickBooks app keys here, no server file to edit', 1500);
+        await d.show(page.getByTestId('quickbooks-app-keys'), 1500);
+        await d.type(page.getByLabel('Client ID'), 'ABdemo1x9QkP0practice');
+        await d.type(page.getByLabel('Client Secret'), 'practice-secret-123');
+        await d.caption('The secret is stored encrypted and never shown again. Sandbox while testing', 2500);
+        await d.point(page.getByRole('button', { name: 'Copy redirect URI' }));
+        await d.caption('This address goes into the Intuit app once', 2200);
+        await d.click(page.getByRole('button', { name: 'Save keys' }), 2000);
+        await d.top(800);
+        await d.caption('Keys saved: Connect is switched on', 1200);
+        await d.click(page.getByRole('button', { name: 'Connect QuickBooks' }), 2200);
+        await d.click(page.getByRole('link', { name: 'Allow' }), 1500);
+        await page.waitForURL(/connected=1/);
+        await d.select(page.getByLabel('Leduc', { exact: true }), 'Leduc');
+        await d.select(page.getByLabel('Nisku', { exact: true }), 'Nisku');
+
+        await d.caption('New: choose where sales and supplier bills go, and the tax codes', 1500);
+        const accounting = page.getByTestId('quickbooks-accounting');
+        await d.show(accounting, 2500);
+        await d.caption('Picked automatically; check them and save', 1500);
+        await d.click(accounting.getByRole('button', { name: 'Confirm and save' }), 2000);
+
+        await d.caption(`New: a delivery on order #${order.number} becomes a supplier bill`, 1200);
+        await page.goto(`${BASE}/ordering/${order.id}`);
+        await sleep(1500);
+        await d.click(page.getByRole('button', { name: 'Receive delivery' }), 1200);
+        await d.type(page.locator('#rcv-qty-1'), '1');
+        await d.type(page.locator('#rcv-note'), 'Packing slip 55120');
+        await d.click(page.getByRole('button', { name: 'Receive into stock' }), 1500);
+        await d.caption('Received into stock as usual. The bill goes to QuickBooks by itself', 3000);
+
+        await d.click(d.nav('Settings'), 800);
+        await d.click(page.getByRole('link', { name: /QuickBooks/ }), 1200);
+        const sent = page.getByTestId('sync-row').filter({ hasText: 'Bill' }).filter({ hasText: 'Sent' });
+        for (let i = 0; i < 15 && (await sent.count()) < 1; i += 1) {
+          await sleep(2000);
+          await page.reload();
+        }
+        await d.show(sent.first(), 800);
+        await d.caption('In the log: the bill was sent', 4000);
+
+        await page.goto(`http://localhost:${STANDIN_PORT}/`);
+        await d.caption('What QuickBooks received: the bill with GST, the Nisku location, and the supplier as a vendor', 2000);
+        await page.getByRole('heading', { name: 'Bills' }).scrollIntoViewIfNeeded();
+        await sleep(6000);
+        await d.caption('', 300);
+      } finally {
+        server.close();
+      }
+    },
+  },
+
   // ───────── Milestone 9: activity log and restore (23 Dec 2026)
   activity: {
     title: 'Activity log and deleted items',
