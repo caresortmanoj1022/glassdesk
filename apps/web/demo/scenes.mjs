@@ -11,6 +11,42 @@ import { apiAs, BASE, ok, sleep } from './lib.mjs';
 
 /** @type {Record<string, { title: string; milestone: number; prepare?: () => Promise<unknown>; run: (page: import('@playwright/test').Page, d: ReturnType<typeof import('./lib.mjs').director>, prepared?: any) => Promise<void> }>} */
 export const SCENES = {
+  // ───────── Milestone 4: jobs (24 Dec 2026)
+  'job-new-customer': {
+    title: 'New customer from the job form',
+    milestone: 4,
+    async run(page, d) {
+      await d.login('manager.nisku@example.com');
+      await d.caption('A walk-in who isn’t in the system yet: add them while making the job', 1500);
+      await d.click(d.nav('Jobs'), 1300);
+      await d.click(page.getByRole('link', { name: 'New job' }).first(), 1500);
+      await d.type(page.getByLabel('Find customer'), 'Wendy Larsen');
+      await d.caption('No match, so “New customer” opens the customer form right here', 1800);
+      await d.click(page.getByRole('button', { name: 'New customer' }), 1200);
+      const customer = page.getByRole('dialog', { name: 'New customer' });
+      await d.type(customer.getByLabel('First name'), 'Wendy');
+      await d.type(customer.getByLabel('Last name'), 'Larsen');
+      await d.type(customer.getByLabel('Phone', { exact: true }), '780-555-0199');
+      await d.click(customer.getByRole('button', { name: 'Add customer' }), 1500);
+      await d.caption('Saved and already picked for the job. Now her vehicle', 1500);
+      await d.click(page.getByRole('button', { name: 'Add vehicle' }), 1200);
+      const vehicle = page.getByRole('dialog', { name: 'Add vehicle' });
+      await d.type(vehicle.getByLabel('Year'), '2021');
+      await d.type(vehicle.getByLabel('Make'), 'Ford');
+      await d.type(vehicle.getByLabel('Model'), 'F-150');
+      await d.click(vehicle.getByRole('button', { name: 'Add vehicle' }), 1500);
+      await d.show(page.locator('#job-vehicle'), 1500);
+      await d.caption('Add the work and create the job — no trip to the Customers page', 1200);
+      await d.click(page.getByRole('button', { name: 'Custom line' }), 800);
+      await d.type(page.getByLabel('Line 1 description'), 'Rock chip repair');
+      await d.type(page.getByLabel('Line 1 unit price'), '49.00');
+      await d.click(page.getByRole('button', { name: 'Create job' }), 2000);
+      await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/);
+      await d.caption('The job, with the new customer and vehicle', 3000);
+      await d.caption('', 300);
+    },
+  },
+
   // ───────── Milestone 5: invoices and payments (21 Dec 2026)
   'invoice-pdf': {
     title: 'Invoice PDF',
@@ -135,7 +171,7 @@ export const SCENES = {
   },
 
   // ───────── Milestone 8: QuickBooks setup (23 Dec 2026). Needs QUICKBOOKS_* keys set, even fake ones,
-  // or the page says QuickBooks isn't switched on. Nothing here signs in to Intuit.
+  // or the page asks for the app keys first. Nothing here signs in to Intuit.
   quickbooks: {
     title: 'QuickBooks setup',
     milestone: 8,
