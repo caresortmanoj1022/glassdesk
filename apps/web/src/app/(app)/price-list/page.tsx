@@ -11,7 +11,7 @@ import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Checkbox, Input } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
-import { useCan } from '@/lib/queries';
+import { useCan, useUrlSearchText } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 type Tab = 'items' | 'levels' | 'tax';
@@ -43,7 +43,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 function ItemsPanel({ canManage }: { canManage: boolean }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useUrlSearchText();
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<ItemKind | ''>('');
   const [includeDeleted, setIncludeDeleted] = useState(false);

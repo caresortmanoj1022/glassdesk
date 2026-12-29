@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
-import { useMe } from '@/lib/queries';
+import { useMe, useUrlSearchText } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { DATE } from '@/lib/dates';
 
@@ -27,7 +27,7 @@ const day = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);
 
 export default function InvoicesPage() {
   const me = useMe().data;
-  const [text, setText] = useState('');
+  const [text, setText] = useUrlSearchText();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState(0);
   useEffect(() => {

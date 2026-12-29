@@ -92,6 +92,38 @@ function toDetail(c: DetailRow): CustomerDto {
  * Customers and vehicles are shared by every location (a fleet may use both shops).
  * Their jobs and invoices are location-scoped, so history goes through the scoped client.
  */
+/**
+ * The ways a typed search finds a customer: names, email, phone, or a vehicle's VIN or plate.
+ * Used by the customer list and the search box in the header.
+ */
+export async function customerMatches(prisma: PrismaService, q: string): Promise<Prisma.CustomerWhereInput[]> {
+  const contains = { contains: q, mode: 'insensitive' } as const;
+  // "780 555" and "(780) 555-0101" should both find the same phone number.
+  const digits = q.replace(/\D/g, '');
+  const phoneIds = digits.length >= 3 && /^[\d\s().+-]+$/.test(q) ? await idsByPhoneDigits(prisma, digits) : [];
+  return [
+    { displayName: contains },
+    { companyName: contains },
+    { firstName: contains },
+    { lastName: contains },
+    { email: contains },
+    { phone: contains },
+    { altPhone: contains },
+    { id: { in: phoneIds } },
+    { vehicles: { some: { deletedAt: null, OR: [{ vin: contains }, { licensePlate: contains }] } } },
+  ];
+}
+
+/** Customers are global, so this raw query needs no location filter. */
+async function idsByPhoneDigits(prisma: PrismaService, digits: string): Promise<string[]> {
+  const rows = await prisma.db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM customers
+    WHERE regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+       OR regexp_replace(coalesce(alt_phone, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+    LIMIT 500`;
+  return rows.map((r) => r.id);
+}
+
 @Injectable()
 export class CustomersService {
   constructor(
@@ -104,23 +136,7 @@ export class CustomersService {
       ...(query.includeDeleted ? {} : { deletedAt: null }),
       ...(query.type ? { type: query.type } : {}),
     };
-    if (query.q) {
-      const contains = { contains: query.q, mode: 'insensitive' } as const;
-      // "780 555" and "(780) 555-0101" should both find the same phone number.
-      const digits = query.q.replace(/\D/g, '');
-      const phoneIds = digits.length >= 3 && /^[\d\s().+-]+$/.test(query.q) ? await this.idsByPhoneDigits(digits) : [];
-      where.OR = [
-        { displayName: contains },
-        { companyName: contains },
-        { firstName: contains },
-        { lastName: contains },
-        { email: contains },
-        { phone: contains },
-        { altPhone: contains },
-        { id: { in: phoneIds } },
-        { vehicles: { some: { deletedAt: null, OR: [{ vin: contains }, { licensePlate: contains }] } } },
-      ];
-    }
+    if (query.q) where.OR = await customerMatches(this.prisma, query.q);
     const rows = await this.prisma.db.customer.findMany({
       where,
       include: summaryInclude,
@@ -133,16 +149,6 @@ export class CustomersService {
       items: rows.slice(0, CUSTOMER_PAGE_SIZE).map(toSummary),
       nextCursor: more ? String(query.cursor + CUSTOMER_PAGE_SIZE) : null,
     };
-  }
-
-  /** Customers are global, so this raw query needs no location filter. */
-  private async idsByPhoneDigits(digits: string): Promise<string[]> {
-    const rows = await this.prisma.db.$queryRaw<{ id: string }[]>`
-      SELECT id FROM customers
-      WHERE regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
-         OR regexp_replace(coalesce(alt_phone, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
-      LIMIT 500`;
-    return rows.map((r) => r.id);
   }
 
   async get(id: string): Promise<CustomerDto> {

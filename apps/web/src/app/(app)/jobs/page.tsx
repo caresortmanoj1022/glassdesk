@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
 import { Checkbox, Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
-import { useCan, useMe } from '@/lib/queries';
+import { useCan, useMe, useUrlSearchText } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { WEEKDAY_DATE_TIME } from '@/lib/dates';
 
@@ -28,7 +28,7 @@ const FILTERS: { label: string; status: JobStatus[] }[] = [
 export default function JobsPage() {
   const me = useMe().data;
   const canWrite = useCan('jobs.write');
-  const [text, setText] = useState('');
+  const [text, setText] = useUrlSearchText();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState(0);
   const [includeDeleted, setIncludeDeleted] = useState(false);

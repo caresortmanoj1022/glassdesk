@@ -22,6 +22,7 @@ import { PrismaModule } from './prisma/prisma.service';
 import { PurchasingModule } from './purchasing/purchasing.module';
 import { QueueModule } from './queue/queue.service';
 import { QuickBooksModule } from './quickbooks/quickbooks.controller';
+import { SearchModule } from './search/search.controller';
 import { SequencesModule } from './sequences/sequences.module';
 import { StorageModule } from './storage/storage.service';
 import { SettingsModule } from './settings/settings.controller';
@@ -51,6 +52,7 @@ import { UsersModule } from './users/users.module';
     ReportsModule,
     StockModule,
     PurchasingModule,
+    SearchModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AppExceptionFilter }],

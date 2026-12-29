@@ -12,7 +12,7 @@ import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Checkbox, Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
-import { useCan } from '@/lib/queries';
+import { useCan, useUrlSearchText } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const TYPES: { value: CustomerType | ''; label: string }[] = [
@@ -24,7 +24,7 @@ const TYPES: { value: CustomerType | ''; label: string }[] = [
 export default function CustomersPage() {
   const router = useRouter();
   const canWrite = useCan('customers.write');
-  const [text, setText] = useState('');
+  const [text, setText] = useUrlSearchText();
   const [q, setQ] = useState('');
   const [type, setType] = useState<CustomerType | ''>('');
   const [includeDeleted, setIncludeDeleted] = useState(false);

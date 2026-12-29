@@ -9,6 +9,8 @@ import type {
   UserDto,
 } from '@glassdesk/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { api } from './api';
 
 export const keys = {
@@ -21,6 +23,17 @@ export const keys = {
 
 export function useMe() {
   return useQuery({ queryKey: keys.me, queryFn: () => api.get<MeResponse>('/auth/me'), staleTime: 30_000 });
+}
+
+/**
+ * A list's search text, starting from `?q=` in the address so links from the header search box
+ * ("See all") open the list already filtered.
+ */
+export function useUrlSearchText(): [string, (text: string) => void] {
+  const fromUrl = useSearchParams().get('q') ?? '';
+  const [text, setText] = useState(fromUrl);
+  useEffect(() => setText(fromUrl), [fromUrl]);
+  return [text, setText];
 }
 
 export function useCan(permission: Permission): boolean {

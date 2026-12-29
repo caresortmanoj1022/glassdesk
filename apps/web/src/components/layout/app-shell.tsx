@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { DeviceLock } from './device-lock';
+import { GlobalSearch } from './global-search';
 import { LocationSwitcher } from './location-switcher';
 import { NAV_ITEMS, type NavItem } from './nav';
 import { UserMenu } from './user-menu';
@@ -178,6 +179,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Brand />
           <LocationSwitcher me={data} />
           <div className="ml-auto flex items-center gap-2">
+            <GlobalSearch me={data} />
             {data.actingUser && (
               <button
                 onClick={() => lock.mutate()}
