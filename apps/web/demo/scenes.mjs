@@ -11,6 +11,53 @@ import { apiAs, BASE, ok, sleep } from './lib.mjs';
 
 /** @type {Record<string, { title: string; milestone: number; prepare?: () => Promise<unknown>; run: (page: import('@playwright/test').Page, d: ReturnType<typeof import('./lib.mjs').director>, prepared?: any) => Promise<void> }>} */
 export const SCENES = {
+  // ───────── Milestone 1: app-wide changes from the client's feedback (29 Dec 2026)
+  'feedback-search-dates': {
+    title: 'Dashboard guide, search box and DD/MM/YYYY dates',
+    milestone: 1,
+    async run(page, d) {
+      await d.login('manager.nisku@example.com');
+      await d.caption('From your feedback: the dashboard now says what each screen is for', 4000);
+
+      const box = page.getByRole('combobox', { name: 'Search everything' });
+      await d.caption('Search from any screen with the box at the top right', 1200);
+      await d.type(box, 'aspen');
+      await d.caption('Jobs, customers and invoices that match, as you type', 3000);
+      await d.click(page.getByRole('group', { name: 'Customers' }).getByRole('option').first(), 1800);
+      await page.waitForURL(/\/customers\/[0-9a-f-]{36}$/);
+      await d.caption('One tap opens the customer', 2200);
+
+      await d.type(box, 'fleet');
+      await d.caption('Every fleet customer, their jobs and their invoices', 3000);
+      const seeAll = page.getByRole('option', { name: /^See all/ }).first();
+      if (await seeAll.isVisible()) {
+        await d.click(seeAll, 1800);
+        await d.caption('“See all” opens the full list, already searched', 2600);
+      } else {
+        await d.click(page.getByRole('group', { name: 'Jobs' }).getByRole('option').first(), 1800);
+        await d.caption('Straight into the job', 2200);
+      }
+
+      await d.caption('Dates now read day/month/year everywhere: lists…', 2600);
+      await d.click(d.nav('Invoices'), 2600);
+      await d.caption('…the calendar…', 600);
+      await d.click(d.nav('Calendar'), 1000);
+      await d.click(page.getByRole('tab', { name: 'Week' }), 2600);
+      await d.caption('…reports, PDFs and downloads', 600);
+      await d.click(d.nav('Reports'), 1000);
+      await d.click(page.getByRole('link', { name: /Sales/ }).first(), 2800);
+
+      await d.caption('Date boxes take DD/MM/YYYY on every computer and iPad', 1000);
+      await d.click(d.nav('Jobs'), 1000);
+      await d.click(page.getByRole('link', { name: 'New job' }).first(), 1500);
+      await d.type(page.getByLabel('Date'), '15/01/2027');
+      await d.caption('Type it, or pick it from the calendar button', 2000);
+      await d.point(page.getByRole('button', { name: 'Pick a day' }));
+      await sleep(2000);
+      await d.caption('', 300);
+    },
+  },
+
   // ───────── Milestone 4: jobs (24 Dec 2026)
   'job-new-customer': {
     title: 'New customer from the job form',
