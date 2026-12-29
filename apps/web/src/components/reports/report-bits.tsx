@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { DateTime } from 'luxon';
 import { cn } from '@/lib/utils';
+import { DATE } from '@/lib/dates';
 
 export function BackToReports() {
   return (
@@ -23,7 +24,7 @@ export function Stat({ label, value, detail, tone, testId }: { label: string; va
 }
 
 /** "17 Dec 2026" from YYYY-MM-DD. */
-export const niceDate = (iso: string) => DateTime.fromISO(iso).toFormat('d LLL yyyy');
+export const niceDate = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);
 
 /** Table cell classes: numbers right-aligned with even digits. */
 export const num = 'px-3 py-2.5 text-right tabular-nums whitespace-nowrap';

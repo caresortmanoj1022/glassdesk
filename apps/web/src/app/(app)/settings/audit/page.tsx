@@ -15,11 +15,12 @@ import { Suspense, useState } from 'react';
 import { activityParams, EMPTY_FILTER, useActivity, useActivityPeople, type ActivityFilter } from '@/components/activity/use-activity';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, PageHeader } from '@/components/ui/card';
-import { Field, Input, Select } from '@/components/ui/input';
+import { Field, Select } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/queries';
 import { when } from '@/components/stock/count-status';
 import { cn } from '@/lib/utils';
+import { DateField } from '@/components/ui/date-field';
 
 const byLabel = (a: [string, string], b: [string, string]) => a[1].localeCompare(b[1]);
 const TYPES = Object.entries(AUDIT_ENTITY_LABELS).sort(byLabel);
@@ -114,10 +115,10 @@ function ActivityLog() {
           </Select>
         </Field>
         <Field label="From" htmlFor="act-from">
-          <Input id="act-from" type="date" value={filter.from} onChange={(e) => set({ from: e.target.value })} />
+          <DateField id="act-from" value={filter.from} onChange={(v) => set({ from: v })} />
         </Field>
         <Field label="To" htmlFor="act-to">
-          <Input id="act-to" type="date" value={filter.to} onChange={(e) => set({ to: e.target.value })} />
+          <DateField id="act-to" value={filter.to} onChange={(v) => set({ to: v })} />
         </Field>
         {filtered && (
           <div className="sm:col-span-2 lg:col-span-5">

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { APP_CONFIG } from '../config';
+import { formatDate, formatDateTime } from '../dates';
 import { formatCents } from '../money';
 import { uuid } from './common';
 import { isoDaySchema } from './export';
@@ -133,6 +133,7 @@ export interface AuditChange {
 
 /** Bookkeeping columns and ids: noise to a person reading the log. */
 const HIDDEN_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'searchText', 'passwordHash', 'pinHash', 'sortOrder']);
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
 const MAX_TEXT = 120;
 /** Fields holding codes like IN_PROGRESS or E_TRANSFER, shown as "In progress", "E transfer". */
@@ -150,14 +151,6 @@ export function fieldLabel(field: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const timeFormat = new Intl.DateTimeFormat('en-CA', {
-  timeZone: APP_CONFIG.defaultTimezone,
-  year: 'numeric',
-  month: 'short',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-});
 
 /** One value as a person would read it. */
 export function formatAuditValue(field: string, value: unknown): string {
@@ -175,8 +168,9 @@ export function formatAuditValue(field: string, value: unknown): string {
     }
     if (ISO_TIME.test(value)) {
       const d = new Date(value);
-      if (!Number.isNaN(d.getTime())) return timeFormat.format(d);
+      if (!Number.isNaN(d.getTime())) return formatDateTime(d);
     }
+    if (ISO_DAY.test(value)) return formatDate(value);
     return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT - 1)}…` : value;
   }
   const json = JSON.stringify(value);

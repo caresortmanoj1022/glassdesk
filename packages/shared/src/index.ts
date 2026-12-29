@@ -2,6 +2,7 @@ export * from './config';
 export * from './enums';
 export * from './permissions';
 export * from './money';
+export * from './dates';
 export * from './tax';
 export * from './hours';
 export * from './schemas/common';

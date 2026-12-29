@@ -4,8 +4,9 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, Input } from '@/components/ui/input';
+import { Field } from '@/components/ui/input';
 import { useMe } from '@/lib/queries';
+import { DateField } from '@/components/ui/date-field';
 
 const EXPORTS = [
   { kind: 'customers', title: 'Customers', detail: 'Every customer, with contact details, GST number and payment terms.', dated: false },
@@ -39,10 +40,10 @@ export function ExportsCard() {
       </CardHeader>
       <CardBody className="grid gap-4 border-b border-border sm:grid-cols-2">
         <Field label="From" htmlFor="export-from" hint="Leave both empty for everything.">
-          <Input id="export-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+          <DateField id="export-from" value={from} max={to || undefined} onChange={setFrom} />
         </Field>
         <Field label="To" htmlFor="export-to" error={backwards ? 'The end date is before the start date.' : undefined}>
-          <Input id="export-to" type="date" value={to} min={from || undefined} aria-invalid={backwards} onChange={(e) => setTo(e.target.value)} />
+          <DateField id="export-to" value={to} min={from || undefined} aria-invalid={backwards} onChange={setTo} />
         </Field>
       </CardBody>
       <div className="divide-y divide-border">

@@ -13,6 +13,7 @@ import { Alert, Badge, Card, CardBody } from '@/components/ui/card';
 import { api, errorMessage } from '@/lib/api';
 import { useCan, useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { DATE } from '@/lib/dates';
 
 /** The one next step a technician takes on the shop floor, per status. */
 const NEXT: Partial<Record<JobStatus, { to: JobStatus; label: string }>> = {
@@ -109,7 +110,7 @@ export default function TodayPage() {
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <h1 className="text-2xl font-semibold tracking-tight">{dayLabel}</h1>
-          <p className="text-sm text-muted">{day.toFormat('cccc d LLLL')}</p>
+          <p className="text-sm text-muted">{day.toFormat(`cccc ${DATE}`)}</p>
         </div>
         <div className="flex items-center gap-1">
           <Button variant="secondary" size="icon" aria-label="Previous day" onClick={() => setOffset((o) => o - 1)}>

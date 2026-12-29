@@ -8,8 +8,10 @@ import { BackToReports, cell, head, headNum, niceDate, num, Stat } from '@/compo
 import { useSalesReport } from '@/components/reports/use-reports';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardHeader, CardTitle, PageHeader } from '@/components/ui/card';
-import { Field, Input } from '@/components/ui/input';
+import { Field } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
+import { DateField } from '@/components/ui/date-field';
+import { WEEKDAY_DATE } from '@/lib/dates';
 
 const today = () => DateTime.now().setZone(APP_CONFIG.defaultTimezone);
 const iso = (d: DateTime) => d.toISODate()!;
@@ -71,10 +73,10 @@ export default function SalesReportPage() {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="From" htmlFor="sales-from">
-            <Input id="sales-from" type="date" value={from} onChange={(e) => e.target.value && setRange([e.target.value, to])} />
+            <DateField id="sales-from" value={from} onChange={(v) => v && setRange([v, to])} />
           </Field>
           <Field label="To" htmlFor="sales-to" error={problem}>
-            <Input id="sales-to" type="date" value={to} aria-invalid={!!problem} onChange={(e) => e.target.value && setRange([from, e.target.value])} />
+            <DateField id="sales-to" value={to} aria-invalid={!!problem} onChange={(v) => v && setRange([from, v])} />
           </Field>
         </div>
       </Card>
@@ -135,7 +137,7 @@ export default function SalesReportPage() {
                   {periods.map((p) => (
                     <tr key={p.period}>
                       <td className={cell}>
-                        {r.groupBy === 'day' ? DateTime.fromISO(p.period).toFormat('ccc d LLL yyyy') : DateTime.fromISO(`${p.period}-01`).toFormat('LLLL yyyy')}
+                        {r.groupBy === 'day' ? DateTime.fromISO(p.period).toFormat(WEEKDAY_DATE) : DateTime.fromISO(`${p.period}-01`).toFormat('LLLL yyyy')}
                       </td>
                       <FigureCells f={p} />
                     </tr>

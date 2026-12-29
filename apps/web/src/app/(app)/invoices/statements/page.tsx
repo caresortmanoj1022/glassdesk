@@ -13,8 +13,9 @@ import { Button } from '@/components/ui/button';
 import { Alert, Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
+import { DATE } from '@/lib/dates';
 
-const day = (iso: string) => DateTime.fromISO(iso).toFormat('d LLL yyyy');
+const day = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);
 const overdue = (s: StatementDto) => s.openInvoices.filter((i) => i.daysOverdue > 0).reduce((sum, i) => sum + i.balanceCents, 0);
 
 function Statements() {

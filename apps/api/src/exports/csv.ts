@@ -25,7 +25,7 @@ export function toCsv(headers: string[], rows: Cell[][]): string {
 /** Cents as a plain dollar number for spreadsheets: 12345 → 123.45. */
 export const dollars = (cents: number | null | undefined) => (cents === null || cents === undefined ? null : cents / 100);
 
-/** "2026-12-17 09:30" in the given time zone. */
+/** "17/12/2026 09:30" (day/month/year, 24-hour clock) in the given time zone. */
 export function localDateTime(at: Date | null | undefined, timeZone: string): string | null {
   if (!at) return null;
   const p = Object.fromEntries(
@@ -33,7 +33,7 @@ export function localDateTime(at: Date | null | undefined, timeZone: string): st
       .formatToParts(at)
       .map((x) => [x.type, x.value]),
   );
-  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
 }
 
 /** The instant a calendar day starts in a time zone ("2026-12-17" in Edmonton → 07:00 UTC). */

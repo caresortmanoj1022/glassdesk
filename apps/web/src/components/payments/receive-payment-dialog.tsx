@@ -10,6 +10,8 @@ import { Field, Input, Select } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/queries';
 import { useOpenInvoices, usePaymentMutation } from './use-payments';
+import { DateField } from '@/components/ui/date-field';
+import { DATE } from '@/lib/dates';
 
 const toCents = (s: string): number | null => {
   if (!s.trim()) return 0;
@@ -153,7 +155,7 @@ export function ReceivePaymentDialog({
                 </Select>
               </Field>
               <Field label="Date received" htmlFor="pay-date">
-                <Input id="pay-date" type="date" value={date} max={DateTime.now().toISODate()!} onChange={(e) => setDate(e.target.value)} />
+                <DateField id="pay-date" value={date} max={DateTime.now().toISODate()!} onChange={setDate} />
               </Field>
               <Field label="Reference (optional)" htmlFor="pay-ref" hint="Cheque number, e-transfer reference">
                 <Input id="pay-ref" value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)} />
@@ -174,7 +176,7 @@ export function ReceivePaymentDialog({
           ) : (
             <p className="text-sm">
               {formatCents(mode.payment.unappliedCents)} of the {PAYMENT_METHOD_LABELS[mode.payment.method].toLowerCase()} payment from{' '}
-              {DateTime.fromISO(mode.payment.receivedAt).toFormat('d LLL yyyy')} is not used yet.
+              {DateTime.fromISO(mode.payment.receivedAt).toFormat(DATE)} is not used yet.
             </p>
           )}
 
@@ -197,7 +199,7 @@ export function ReceivePaymentDialog({
                 <li key={i.id} className="flex items-center gap-3 px-3 py-2" data-testid="pay-invoice">
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="font-medium">#{i.number}</span>
-                    {showLocation && ` · ${i.locationCode}`} · {DateTime.fromISO(i.issueDate).toFormat('d LLL yyyy')}
+                    {showLocation && ` · ${i.locationCode}`} · {DateTime.fromISO(i.issueDate).toFormat(DATE)}
                     {i.poNumber && ` · PO ${i.poNumber}`}
                     <span className="block text-muted">{formatCents(i.balanceCents)} owing</span>
                   </span>

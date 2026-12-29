@@ -18,15 +18,17 @@ test('a manager reads sales, unpaid invoices and stock value for their shop', as
   await page.getByRole('link', { name: /^Sales/ }).click();
   await expect(page.getByRole('button', { name: 'This month' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'This year' }).click();
-  const from = await page.getByLabel('From', { exact: true }).inputValue();
-  const to = await page.getByLabel('To', { exact: true }).inputValue();
+  // The fields show DD/MM/YYYY; the API takes YYYY-MM-DD.
+  const iso = (shown: string) => shown.split('/').reverse().join('-');
+  const from = iso(await page.getByLabel('From', { exact: true }).inputValue());
+  const to = iso(await page.getByLabel('To', { exact: true }).inputValue());
   const sales = (await (await page.request.get(`/api/reports/sales?from=${from}&to=${to}`)).json()) as SalesReportDto;
   await expect(page.getByTestId('sales-total')).toContainText(formatCents(sales.totals.totalCents));
   await expect(page.getByTestId('sales-by-period').locator('tbody tr')).toHaveCount(12);
   await expect(page.getByTestId('sales-by-location')).toHaveCount(0); // one shop only
 
   // A backwards range is caught before asking the server.
-  await page.getByLabel('To', { exact: true }).fill(`${Number(from.slice(0, 4)) - 1}-12-31`);
+  await page.getByLabel('To', { exact: true }).fill(`31/12/${Number(from.slice(0, 4)) - 1}`);
   await expect(page.getByText('The end date is before the start date')).toBeVisible();
 
   // Unpaid invoices.

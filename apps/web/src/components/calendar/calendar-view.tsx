@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/api';
+import { DATE, WEEKDAY_DATE_TIME } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { colorMap, UNASSIGNED } from './colors';
 import { EventDialog } from './event-dialog';
@@ -124,7 +125,7 @@ export function CalendarView({ me }: { me: MeResponse }) {
         onSuccess: () =>
           setToast({
             tone: 'success',
-            text: `#${ev.number} moved to ${fmt(start, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
+            text: `#${ev.number} moved to ${DateTime.fromISO(start, { zone: timeZone }).toFormat(WEEKDAY_DATE_TIME)}`,
             undo: () =>
               reschedule.mutate(
                 { id: ev.id, scheduledStart: ev.start, scheduledEnd: ev.end },
@@ -328,6 +329,13 @@ export function CalendarView({ me }: { me: MeResponse }) {
             setRange({ from: arg.start.toISOString(), to: arg.end.toISOString() });
           }}
           dayHeaderFormat={view === 'timeGridWeek' ? { weekday: 'short', day: 'numeric' } : undefined}
+          // Day/month/year in numbers, as the client asked (luxon patterns, via the luxon plugin).
+          views={{
+            timeGridDay: { titleFormat: `cccc ${DATE}` },
+            timeGridWeek: { titleFormat: DATE },
+            dayGridMonth: { titleFormat: 'LLLL yyyy' },
+            listWeek: { titleFormat: DATE, listDayFormat: 'cccc', listDaySideFormat: DATE },
+          }}
           noEventsText="No appointments"
         />
       </div>

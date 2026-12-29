@@ -15,10 +15,11 @@ import { useState } from 'react';
 import { when } from '@/components/stock/count-status';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card } from '@/components/ui/card';
-import { Field, Input } from '@/components/ui/input';
+import { Field } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useQuickBooksSyncs, useRetrySync, useSetQuickBooksPreferences } from './use-quickbooks';
+import { DateField } from '@/components/ui/date-field';
 
 const TONE: Record<QuickBooksSyncStatus, 'neutral' | 'primary' | 'success' | 'danger' | 'warning'> = {
   PENDING: 'primary',
@@ -94,7 +95,7 @@ export function SendingCard({ status, onError }: { status: QuickBooksStatusDto; 
         }}
       >
         <Field label="Send from" htmlFor="qb-start">
-          <Input id="qb-start" type="date" value={startValue} onChange={(e) => setStart(e.target.value)} className="sm:w-56" />
+          <DateField id="qb-start" value={startValue} onChange={setStart} className="sm:w-56" />
         </Field>
         <Button type="submit" variant="secondary" disabled={!start || start === status.startDate || save.isPending}>
           Save date

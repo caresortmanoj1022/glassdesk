@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { DATE } from '@/lib/dates';
 
 const FILTERS: { label: string; status: InvoiceStatus[]; overdue?: boolean }[] = [
   { label: 'Unpaid', status: ['ISSUED', 'PARTIALLY_PAID'] },
@@ -22,7 +23,7 @@ const FILTERS: { label: string; status: InvoiceStatus[]; overdue?: boolean }[] =
   { label: 'All', status: [] },
 ];
 
-const day = (iso: string) => DateTime.fromISO(iso).toFormat('d LLL yyyy');
+const day = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);
 
 export default function InvoicesPage() {
   const me = useMe().data;

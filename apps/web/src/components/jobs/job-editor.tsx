@@ -30,6 +30,7 @@ import { api, errorMessage } from '@/lib/api';
 import { useCan, useLocations, useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { useJobMutation } from './use-jobs';
+import { DateField } from '@/components/ui/date-field';
 
 interface LineForm {
   key: string;
@@ -558,7 +559,7 @@ export function JobEditor({
         <CardBody className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Date" htmlFor="job-date">
-              <Input id="job-date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+              <DateField id="job-date" value={f.date} onChange={(v) => setF({ ...f, date: v })} />
             </Field>
             <Field label="Start" htmlFor="job-start">
               <Input id="job-start" type="time" step={900} value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} />

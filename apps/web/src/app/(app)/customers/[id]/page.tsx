@@ -1,6 +1,6 @@
 'use client';
 
-import { formatCents, PAYMENT_METHOD_LABELS, vehicleLabel, type InvoiceStatus, type JobStatus, type PaymentDto, type VehicleDto } from '@glassdesk/shared';
+import { formatCents, formatDate, PAYMENT_METHOD_LABELS, vehicleLabel, type InvoiceStatus, type JobStatus, type PaymentDto, type VehicleDto } from '@glassdesk/shared';
 import { ArrowLeft, CarFront, FileText, History, Mail, MapPin, Pencil, Phone, Plus, Trash2, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -35,10 +35,7 @@ const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: Tone }> = {
 };
 
 /** Date-only values ("2026-11-01") are calendar dates, so they must not shift with the timezone. */
-const day = (iso: string) =>
-  new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeZone: iso.length === 10 ? 'UTC' : undefined }).format(
-    new Date(iso),
-  );
+const day = (iso: string) => formatDate(iso);
 
 function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (

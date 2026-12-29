@@ -56,7 +56,7 @@ async function openEmptyDay(page: Page) {
   let ahead = 21;
   if (today.plus({ days: ahead }).weekday === 7) ahead += 1;
   for (let n = 0; n < ahead; n++) await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByTestId('calendar-title')).toHaveText(today.plus({ days: ahead }).toFormat('LLLL d, yyyy'));
+  await expect(page.getByTestId('calendar-title')).toHaveText(today.plus({ days: ahead }).toFormat('cccc dd/LL/yyyy'));
 }
 
 /** Taps the top of a half-hour slot (times snap to 15 minutes). */
@@ -89,7 +89,7 @@ test('tapping an empty slot starts a new job at that time, but not when the shop
   await expect(page).toHaveURL(/\/jobs\/new\?.*start=15%3A00.*end=16%3A00/);
   await expect(page.getByLabel('Start')).toHaveValue('15:00');
   await expect(page.getByLabel('End')).toHaveValue('16:00');
-  await expect(page.getByLabel('Date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(page.getByLabel('Date')).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
 
   // Typing a time outside the hours in the form is refused before saving.
   await page.getByLabel('Find customer').fill('Aspen');

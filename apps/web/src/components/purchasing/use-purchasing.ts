@@ -11,6 +11,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { api } from '@/lib/api';
+import { DATE } from '@/lib/dates';
 
 export const purchasingKeys = {
   all: ['purchasing'] as const,
@@ -72,4 +73,4 @@ export const ORDER_STATUS_TONE: Record<PurchaseOrderStatus, 'neutral' | 'primary
 export const orderStatusLabel = (s: PurchaseOrderStatus) => PURCHASE_ORDER_STATUS_LABELS[s];
 
 /** A calendar day (YYYY-MM-DD), e.g. "23 Dec 2026". */
-export const day = (iso: string) => DateTime.fromISO(iso).toFormat('d LLL yyyy');
+export const day = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);

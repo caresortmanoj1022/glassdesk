@@ -12,6 +12,8 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { useCalendarEvent, useCalendarStaff, useReschedule } from './use-calendar';
+import { DateField } from '@/components/ui/date-field';
+import { DATE } from '@/lib/dates';
 
 interface Form {
   date: string;
@@ -91,7 +93,7 @@ export function EventDialog({
       {id && (
         <DialogContent
           title={e ? `#${e.number} · ${e.customerName}` : 'Appointment'}
-          description={e ? `${fmt(e.start, { weekday: 'long', month: 'long', day: 'numeric' })}, ${fmt(e.start, { hour: 'numeric', minute: '2-digit' })} – ${fmt(e.end, { hour: 'numeric', minute: '2-digit' })}` : undefined}
+          description={e ? `${DateTime.fromISO(e.start, { zone: timeZone }).toFormat(`cccc ${DATE}`)}, ${fmt(e.start, { hour: 'numeric', minute: '2-digit' })} – ${fmt(e.end, { hour: 'numeric', minute: '2-digit' })}` : undefined}
           className="sm:max-w-2xl"
         >
           {detail.isPending && <p className="text-muted">Loading…</p>}
@@ -180,7 +182,7 @@ export function EventDialog({
                   {error && <Alert>{error}</Alert>}
                   <div className="grid gap-4 sm:grid-cols-3">
                     <Field label="Date" htmlFor="date">
-                      <Input id="date" type="date" value={form.date} onChange={(ev) => setForm({ ...form, date: ev.target.value })} />
+                      <DateField id="date" value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
                     </Field>
                     <Field label="Start" htmlFor="start">
                       <Input id="start" type="time" step={900} value={form.start} onChange={(ev) => setForm({ ...form, start: ev.target.value })} />

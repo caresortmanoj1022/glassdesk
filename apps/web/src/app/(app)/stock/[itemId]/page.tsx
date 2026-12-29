@@ -13,6 +13,7 @@ import { Alert, Badge, Card, CardBody, CardHeader, CardTitle } from '@/component
 import { errorMessage } from '@/lib/api';
 import { useCan } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { DATE_TIME } from '@/lib/dates';
 
 const signed = (n: number) => (n > 0 ? `+${qty(n)}` : qty(n));
 
@@ -124,7 +125,7 @@ export default function StockItemPage() {
                   {several && <Badge>{m.locationCode}</Badge>}
                 </span>
                 <span className="block text-sm text-muted">
-                  {[DateTime.fromISO(m.createdAt).setZone(APP_CONFIG.defaultTimezone).toFormat('d LLL yyyy, h:mm a'), m.by, m.type === 'ADJUSTMENT' ? m.note : null].filter(Boolean).join(' · ')}
+                  {[DateTime.fromISO(m.createdAt).setZone(APP_CONFIG.defaultTimezone).toFormat(DATE_TIME), m.by, m.type === 'ADJUSTMENT' ? m.note : null].filter(Boolean).join(' · ')}
                 </span>
               </span>
               <span className="text-right tabular-nums">

@@ -13,6 +13,7 @@ import { Checkbox, Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { useCan, useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { WEEKDAY_DATE_TIME } from '@/lib/dates';
 
 const FILTERS: { label: string; status: JobStatus[] }[] = [
   { label: 'Open', status: ['QUOTE', 'SCHEDULED', 'IN_PROGRESS'] },
@@ -95,7 +96,7 @@ export default function JobsPage() {
               <span className="block truncate text-sm text-muted">
                 {[
                   j.vehicle,
-                  j.scheduledStart ? DateTime.fromISO(j.scheduledStart, { zone: zone(j.locationId) }).toFormat('ccc d LLL, h:mm a') : null,
+                  j.scheduledStart ? DateTime.fromISO(j.scheduledStart, { zone: zone(j.locationId) }).toFormat(WEEKDAY_DATE_TIME) : null,
                   j.assignedUser?.name,
                 ]
                   .filter(Boolean)

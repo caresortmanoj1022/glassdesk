@@ -3,8 +3,9 @@ import { DateTime } from 'luxon';
 import Link from 'next/link';
 import { ClientLogo } from '@/components/layout/app-shell';
 import { cn } from '@/lib/utils';
+import { DATE } from '@/lib/dates';
 
-const day = (iso: string) => DateTime.fromISO(iso).toFormat('d LLL yyyy');
+const day = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);
 export const monthLabel = (m: string) => DateTime.fromISO(`${m}-01`).toFormat('LLLL yyyy');
 /** Negative balances are credit: show them as "CR" the way accounts read them. */
 export const balance = (c: number) => (c < 0 ? `${formatCents(-c)} CR` : formatCents(c));

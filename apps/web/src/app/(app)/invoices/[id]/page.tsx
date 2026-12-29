@@ -17,8 +17,9 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useCan } from '@/lib/queries';
+import { DATE, DATE_TIME } from '@/lib/dates';
 
-const day = (iso: string) => DateTime.fromISO(iso).toFormat('d LLL yyyy');
+const day = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);
 const qty = (q: string) => q.replace(/\.?0+$/, '') || '0';
 
 function VoidDialog({ inv, onClose }: { inv: InvoiceDto; onClose: () => void }) {
@@ -236,14 +237,14 @@ export default function InvoicePage() {
         </div>
         {inv.status === 'VOID' && (
           <p className="mb-4 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">
-            Voided {inv.voidedAt ? DateTime.fromISO(inv.voidedAt).toFormat('d LLL yyyy, h:mm a') : ''}
+            Voided {inv.voidedAt ? DateTime.fromISO(inv.voidedAt).toFormat(DATE_TIME) : ''}
             {inv.voidedBy ? ` by ${inv.voidedBy.name}` : ''}: {inv.voidReason}
           </p>
         )}
       </div>
       <Paper inv={inv} />
       <p className="mt-3 text-xs text-muted print:hidden">
-        Issued by {inv.createdBy?.name ?? 'someone'} on {DateTime.fromISO(inv.createdAt).toFormat('d LLL yyyy, h:mm a')}. Invoices cannot be edited; void and re-issue to correct one.
+        Issued by {inv.createdBy?.name ?? 'someone'} on {DateTime.fromISO(inv.createdAt).toFormat(DATE_TIME)}. Invoices cannot be edited; void and re-issue to correct one.
       </p>
       {inv.payments.length > 0 && (
         <section className="mt-6 print:hidden" aria-labelledby="payments-title">
@@ -259,7 +260,7 @@ export default function InvoicePage() {
                   </span>
                   <span className="block text-muted">
                     {[
-                      DateTime.fromISO(p.receivedAt).toFormat('d LLL yyyy'),
+                      DateTime.fromISO(p.receivedAt).toFormat(DATE),
                       p.reference && `ref ${p.reference}`,
                       p.paymentAmountCents !== p.amountCents && `part of a ${formatCents(p.paymentAmountCents)} payment`,
                       p.voided && 'void',

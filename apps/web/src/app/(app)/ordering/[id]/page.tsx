@@ -16,6 +16,7 @@ import { Field, Input } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useCan, useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { DateField } from '@/components/ui/date-field';
 
 const dollars = (cents: number) => (cents / 100).toFixed(2);
 
@@ -317,7 +318,7 @@ function DetailsDialog({ order }: { order: PurchaseOrderDto }) {
             <Input id="po-d-reference" maxLength={50} value={reference} onChange={(e) => setReference(e.target.value)} />
           </Field>
           <Field label="Expected" htmlFor="po-d-expected">
-            <Input id="po-d-expected" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />
+            <DateField id="po-d-expected" value={expected} onChange={setExpected} />
           </Field>
           <Field label="Note" htmlFor="po-d-note">
             <Input id="po-d-note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />

@@ -19,6 +19,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/queries';
+import { DATE, DATE_TIME, WEEKDAY_DATE_TIME } from '@/lib/dates';
 
 /** Button wording for each move, from the person's point of view. */
 const ACTION: Record<JobStatus, string> = {
@@ -81,7 +82,7 @@ function NotesCard({ job }: { job: JobDto }) {
             <div className="min-w-0 flex-1">
               <p className="text-sm whitespace-pre-line">{n.body}</p>
               <p className="mt-1 text-xs text-muted">
-                {n.author?.name ?? 'Someone'} · {DateTime.fromISO(n.createdAt).toFormat('d LLL yyyy, h:mm a')}
+                {n.author?.name ?? 'Someone'} · {DateTime.fromISO(n.createdAt).toFormat(DATE_TIME)}
               </p>
             </div>
             {canWrite && n.author?.id === myId && (
@@ -181,7 +182,7 @@ function PhotosCard({ job }: { job: JobDto }) {
             <div className="flex flex-col gap-3">
               <img src={open.url} alt={open.caption ?? open.fileName} className="max-h-[70vh] w-full rounded-lg object-contain" />
               <p className="text-xs text-muted">
-                {open.uploadedBy?.name ?? 'Someone'} · {DateTime.fromISO(open.createdAt).toFormat('d LLL yyyy, h:mm a')}
+                {open.uploadedBy?.name ?? 'Someone'} · {DateTime.fromISO(open.createdAt).toFormat(DATE_TIME)}
               </p>
               {canWrite && (
                 <Button
@@ -278,7 +279,7 @@ export default function JobPage() {
   if (job.isError) return <Alert>{errorMessage(job.error)}</Alert>;
   const j = job.data;
   const zone = me?.locations.find((l) => l.id === j.locationId)?.timezone ?? 'America/Edmonton';
-  const when = (iso: string | null, fmt = 'ccc d LLL yyyy, h:mm a') => (iso ? DateTime.fromISO(iso, { zone }).toFormat(fmt) : null);
+  const when = (iso: string | null, fmt = WEEKDAY_DATE_TIME) => (iso ? DateTime.fromISO(iso, { zone }).toFormat(fmt) : null);
   const err = status.error ?? remove.error ?? restore.error ?? invoice.error;
 
   if (editing) {
@@ -469,7 +470,7 @@ export default function JobPage() {
                 <dd>{j.priceTierName ?? 'Default'}</dd>
                 <dt className="text-muted">Created</dt>
                 <dd>
-                  {when(j.createdAt, 'd LLL yyyy')}
+                  {when(j.createdAt, DATE)}
                   {j.createdBy ? ` by ${j.createdBy.name}` : ''}
                 </dd>
               </dl>
@@ -493,7 +494,7 @@ export default function JobPage() {
                     <span className="font-medium">{JOB_STATUS_LABELS[s.toStatus]}</span>
                     <span className="text-muted">
                       {' '}
-                      · {when(s.changedAt, 'd LLL, h:mm a')}
+                      · {when(s.changedAt, DATE_TIME)}
                       {s.changedBy ? ` · ${s.changedBy.name}` : ''}
                     </span>
                     {s.reason && <span className="block text-muted">{s.reason}</span>}

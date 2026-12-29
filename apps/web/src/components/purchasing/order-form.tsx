@@ -21,6 +21,7 @@ import { Field, Input, Select } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/queries';
 import { useOrderMutation, useSupplier, useSuppliers } from './use-purchasing';
+import { DateField } from '@/components/ui/date-field';
 
 interface Line {
   itemId: string;
@@ -208,7 +209,7 @@ export function OrderForm({ order, forJob }: { order?: PurchaseOrderDto; forJob?
           <Input id="po-reference" maxLength={50} value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
         <Field label="Expected (optional)" htmlFor="po-expected">
-          <Input id="po-expected" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />
+          <DateField id="po-expected" value={expected} onChange={setExpected} />
         </Field>
       </Card>
 
