@@ -64,6 +64,8 @@ function LocationForm({ initial, taxRateId, onDone }: { initial?: LocationDto; t
       : empty,
   );
   const [error, setError] = useState<string | null>(null);
+  /** A new shop's code follows its name ("Nisku" → NIS) until someone types their own. */
+  const [codeTouched, setCodeTouched] = useState(!!initial);
   const save = useMutation({
     mutationFn: (body: object) => (initial ? api.patch(`/locations/${initial.id}`, body) : api.post('/locations', body)),
     onSuccess: async () => {
@@ -91,11 +93,27 @@ function LocationForm({ initial, taxRateId, onDone }: { initial?: LocationDto; t
     <form onSubmit={submit} className="flex flex-col gap-4">
       {error && <Alert>{error}</Alert>}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Code" htmlFor="code" hint="Short, e.g. NIS">
-          <Input id="code" value={f.code} onChange={set('code')} maxLength={10} />
-        </Field>
         <Field label="Name" htmlFor="name" className="sm:col-span-2">
-          <Input id="name" value={f.name} onChange={set('name')} />
+          <Input
+            id="name"
+            value={f.name}
+            onChange={(e) => {
+              const name = e.target.value;
+              const code = name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+              setF({ ...f, name, ...(codeTouched ? {} : { code }) });
+            }}
+          />
+        </Field>
+        <Field label="Short code" htmlFor="code" hint="Shown on labels when viewing all shops">
+          <Input
+            id="code"
+            value={f.code}
+            onChange={(e) => {
+              setCodeTouched(true);
+              setF({ ...f, code: e.target.value.toUpperCase() });
+            }}
+            maxLength={10}
+          />
         </Field>
       </div>
       <Field label="Address" htmlFor="addressLine1">
@@ -153,7 +171,7 @@ function LocationForm({ initial, taxRateId, onDone }: { initial?: LocationDto; t
             );
           })}
         </div>
-        <p className="text-sm text-muted">Shown on the calendar. Jobs can still be booked outside these hours.</p>
+        <p className="text-sm text-muted">Shown on the calendar. Jobs can't be booked outside these hours.</p>
       </fieldset>
       <Button type="submit" disabled={save.isPending}>
         {save.isPending ? 'Saving…' : 'Save location'}
