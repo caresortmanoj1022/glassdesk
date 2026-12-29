@@ -1,0 +1,3 @@
+Ref,Type,Company,First name,Last name,Email,Phone,Other phone,Address,Address line 2,City,Province,Postal code,GST number,Payment terms (days),PO required,Tax exempt,Notes
+C1001,Business,Sample Motors Ltd.,,,ap@sample-motors.example,780-555-0101,,100 Example Rd,,Nisku,AB,T9E 0A1,123456789 RT0001,30,Yes,No,Dealership; send monthly statements
+C1002,Retail,,Alex,Sample,alex@example.com,780-555-0102,,,,Leduc,AB,,,,,,

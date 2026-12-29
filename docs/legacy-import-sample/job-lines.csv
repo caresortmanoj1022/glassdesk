@@ -1,0 +1,6 @@
+Job #,Type,Code,Description,Quantity,Unit price,Taxable,GST %
+1500,Part,DW1234,Windshield,1,300.00,Yes,5
+1500,Service,,Installation,1,50.00,Yes,5
+1501,Service,,Rock chip repair,2,35.00,Yes,5
+1501,Service,,Crack stop,1,50.00,No,
+1502,Service,,Rock chip repair,1,35.00,Yes,5

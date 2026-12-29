@@ -123,7 +123,8 @@ Material from the client:
 - [ ] Try it against a real Intuit sandbox company
 
 ## Milestone 9: Data transfer and reports (week 14)
-- [ ] Import about 1,850 historical jobs and customers from CSV, keeping their numbers
+- [x] Import tool built (29 Dec 2026): `pnpm import:legacy`, trial run first, see docs/legacy-import.md. Customers, vehicles, jobs with their old numbers, and balances still owing as invoices
+- [ ] Map the client's real export to the template, trial-run it, then import at switch-over (keeping their numbers)
 - [ ] Pull part numbers out of free-text job notes
 - [x] Reports: sales (by invoice date), unpaid invoices (aged by days past due), stock value (at average cost), by location
 - [x] CSV export of customers, jobs and payments (Reports page; owner and managers; jobs and payments follow the location menu and an optional date range)

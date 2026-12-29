@@ -47,3 +47,47 @@ export function startOfDay(date: string, timeZone: string): Date {
   const asLocal = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second));
   return new Date(guess.getTime() - (asLocal - guess.getTime()));
 }
+
+/**
+ * Reads RFC 4180 CSV (quoted cells, doubled quotes, CR/LF or LF, an optional byte-order mark)
+ * into rows keyed by header. Headers are matched loosely: trimmed and lower-cased. A leading
+ * apostrophe that our own export adds to formula-looking text is removed again.
+ */
+export function parseCsv(input: string): Record<string, string>[] {
+  const text = input.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"' && cur === '') quoted = true;
+    else if (ch === ',') {
+      row.push(cur);
+      cur = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur);
+      rows.push(row);
+      row = [];
+      cur = '';
+    } else cur += ch;
+  }
+  if (quoted) throw new Error('The file ends inside a quoted cell');
+  if (cur !== '' || row.length) {
+    row.push(cur);
+    rows.push(row);
+  }
+  const [header, ...body] = rows.filter((r) => r.some((c) => c.trim() !== ''));
+  if (!header) return [];
+  const keys = header.map((h) => h.trim().toLowerCase());
+  return body.map((r) =>
+    Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? '').replace(/^'(?=[=+\-@])/, '').trim()])),
+  );
+}

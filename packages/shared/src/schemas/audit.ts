@@ -53,6 +53,7 @@ export interface AuditPersonDto {
 export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   BusinessSettings: 'Business settings',
   CatalogItem: 'Price list item',
+  Import: 'Import from the old system',
   Customer: 'Customer',
   Disclaimer: 'Disclaimer',
   Invoice: 'Invoice',
@@ -79,6 +80,8 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
 /** Plain words for what was done. Unknown actions show with underscores as spaces. */
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   create: 'Created',
+  import: 'Brought over from the old system',
+  legacy_import: 'Old system imported',
   update: 'Changed',
   delete: 'Deleted',
   restore: 'Restored',

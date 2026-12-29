@@ -1,0 +1,5 @@
+Job #,Shop,Customer ref,Status,Created,Booked start,Booked end,Completed,Year,Make,Model,VIN,Plate,PO number,Customer GST number,Notes,Invoice #,Invoice date,Amount paid,Paid date,Total
+1500,NIS,C1001,Paid,03/11/2026,,,04/11/2026,2020,Ford,F-150,1FTEW1E50LFA00001,ABC 123,PO-9,,Part DW1234 from the supplier,,,,,367.50
+1501,NIS,C1001,Invoiced,20/11/2026,,,20/11/2026,2020,Ford,F-150,1FTEW1E50LFA00001,,PO-10,,,1501,21/11/2026,100.00,25/11/2026,123.50
+1502,LED,C1002,Scheduled,01/12/2026,15/01/2027 10:00,15/01/2027 11:30,,2018,Honda,Civic,,,,,Chip on the driver side,,,,,36.75
+1503,LED,C1002,Quote,01/12/2026,,,,,,,,,,,,,,,,

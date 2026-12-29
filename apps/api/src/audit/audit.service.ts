@@ -50,4 +50,28 @@ export class AuditService {
       },
     });
   }
+
+  /**
+   * Many entries in one insert, for bulk work such as the import from the old system.
+   * Same rules as `record`: call it inside the transaction that makes the changes.
+   */
+  async recordMany(tx: Tx, entries: AuditEntry[]): Promise<void> {
+    if (!entries.length) return;
+    const ctx = currentContext();
+    const auth = ctx?.auth;
+    await tx.auditLog.createMany({
+      data: entries.map((entry) => ({
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        action: entry.action,
+        before: sanitize(entry.before),
+        after: sanitize(entry.after),
+        locationId: entry.locationId !== undefined ? entry.locationId : (auth?.activeLocationId ?? null),
+        userId: entry.userId !== undefined ? entry.userId : (auth?.userId ?? null),
+        actingUserId: entry.actingUserId !== undefined ? entry.actingUserId : (auth?.actingUserId ?? null),
+        ipAddress: ctx?.ip ?? null,
+        requestId: ctx?.requestId ?? null,
+      })),
+    });
+  }
 }

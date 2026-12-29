@@ -50,7 +50,7 @@ function dateOnly(iso: string, plusDays = 0): Date {
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 
-function addressLines(a: { addressLine1: string | null; addressLine2: string | null; city: string | null; province: string | null; postalCode: string | null }): string[] {
+export function addressLines(a: { addressLine1: string | null; addressLine2: string | null; city: string | null; province: string | null; postalCode: string | null }): string[] {
   const cityLine = [a.city, a.province].filter(Boolean).join(', ') + (a.postalCode ? `  ${a.postalCode}` : '');
   return [a.addressLine1, a.addressLine2, cityLine.trim()].filter((l): l is string => !!l);
 }
