@@ -16,6 +16,7 @@ import { Suspense, useState } from 'react';
 import {
   useConnectQuickBooks,
   useDisconnectQuickBooks,
+  useCreateShopLocation,
   useMapShop,
   useQuickBooks,
   useQuickBooksLocations,
@@ -177,6 +178,8 @@ function OneCompany({ status, onError }: { status: QuickBooksStatusDto; onError:
   const connected = connection?.status === 'CONNECTED';
   const options = useQuickBooksLocations(connected);
   const mapShop = useMapShop();
+  const createLocation = useCreateShopLocation();
+  const busy = mapShop.isPending || createLocation.isPending;
   return (
     <>
       <Card className="p-5">
@@ -187,8 +190,9 @@ function OneCompany({ status, onError }: { status: QuickBooksStatusDto; onError:
         <Card className="p-5">
           <h2 className="font-semibold">Tag each shop</h2>
           <p className="mt-1 text-sm text-muted">
-            Pick the QuickBooks Location each shop&apos;s records carry. Add the Locations in QuickBooks first
-            (Account and settings, Advanced, Categories, Track locations).
+            Pick the QuickBooks Location each shop&apos;s records carry, or create it in QuickBooks from here under the
+            shop&apos;s name. Location tracking needs to be on in QuickBooks (Account and settings, Advanced, Categories,
+            Track locations).
           </p>
           {options.isError && (
             <div className="mt-3">
@@ -201,35 +205,49 @@ function OneCompany({ status, onError }: { status: QuickBooksStatusDto; onError:
                 <label htmlFor={`qb-shop-${shop.id}`} className="font-medium">
                   {shop.name}
                 </label>
-                <Select
-                  id={`qb-shop-${shop.id}`}
-                  className="sm:w-72"
-                  value={shop.quickbooksLocationId ?? ''}
-                  disabled={!options.data || mapShop.isPending}
-                  onChange={(e) => {
-                    onError(null);
-                    mapShop.mutate(
-                      { id: shop.id, quickbooksLocationId: e.target.value || null },
-                      { onError: (err) => onError(`${shop.name}: ${errorMessage(err)}`) },
-                    );
-                  }}
-                >
-                  <option value="">Not tagged</option>
-                  {/* Keep the saved one visible even if it was made inactive in QuickBooks. */}
-                  {shop.quickbooksLocationId && !options.data?.some((o) => o.id === shop.quickbooksLocationId) && (
-                    <option value={shop.quickbooksLocationId}>{shop.quickbooksLocationName ?? 'Saved location'}</option>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  {!shop.quickbooksLocationId && (
+                    <Button
+                      variant="secondary"
+                      disabled={!options.data || busy}
+                      onClick={() => {
+                        onError(null);
+                        createLocation.mutate(shop.id, { onError: (err) => onError(`${shop.name}: ${errorMessage(err)}`) });
+                      }}
+                    >
+                      {createLocation.isPending && createLocation.variables === shop.id ? 'Creating…' : 'Create in QuickBooks'}
+                    </Button>
                   )}
-                  {options.data?.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </Select>
+                  <Select
+                    id={`qb-shop-${shop.id}`}
+                    className="sm:w-72"
+                    value={shop.quickbooksLocationId ?? ''}
+                    disabled={!options.data || busy}
+                    onChange={(e) => {
+                      onError(null);
+                      mapShop.mutate(
+                        { id: shop.id, quickbooksLocationId: e.target.value || null },
+                        { onError: (err) => onError(`${shop.name}: ${errorMessage(err)}`) },
+                      );
+                    }}
+                  >
+                    <option value="">Not tagged</option>
+                    {/* Keep the saved one visible even if it was made inactive in QuickBooks. */}
+                    {shop.quickbooksLocationId && !options.data?.some((o) => o.id === shop.quickbooksLocationId) && (
+                      <option value={shop.quickbooksLocationId}>{shop.quickbooksLocationName ?? 'Saved location'}</option>
+                    )}
+                    {options.data?.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
             ))}
           </div>
           {options.data?.length === 0 && (
-            <p className="mt-2 text-sm text-muted">This QuickBooks company has no Locations yet.</p>
+            <p className="mt-2 text-sm text-muted">This QuickBooks company has no Locations yet. Use Create in QuickBooks next to each shop.</p>
           )}
         </Card>
       )}

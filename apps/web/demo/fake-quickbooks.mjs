@@ -38,6 +38,8 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
       { Id: '1', SyncToken: '0', Name: 'Nisku', Active: true },
       { Id: '2', SyncToken: '0', Name: 'Leduc', Active: true },
     ],
+    // Location tracking is on, so GlassDesk may create locations here.
+    Preferences: [{ Id: '1', SyncToken: '0', AccountingInfoPrefs: { TrackDepartments: true } }],
   };
   const nameOf = (list, id) => store[list].find((r) => r.Id === id)?.DisplayName ?? store[list].find((r) => r.Id === id)?.Name ?? id;
 
@@ -65,13 +67,13 @@ export function startFakeQuickBooks(port = STANDIN_PORT) {
       list.splice(list.indexOf(current), 1, updated);
       return [200, { [entity]: updated }];
     }
-    const field = entity === 'Customer' || entity === 'Vendor' ? 'DisplayName' : entity === 'Item' ? 'Name' : null;
+    const field = entity === 'Customer' || entity === 'Vendor' ? 'DisplayName' : entity === 'Item' || entity === 'Department' ? 'Name' : null;
     // Customer and vendor names share one list in QuickBooks.
     const others = entity === 'Customer' ? store.Vendor : entity === 'Vendor' ? store.Customer : [];
     if (field && [...list, ...others].some((r) => r[field] === body[field])) {
       return [400, { Fault: { Error: [{ Message: 'Duplicate Name Exists Error', code: '6240' }] } }];
     }
-    const rec = { ...body, Id: String(next++), SyncToken: '0' };
+    const rec = { ...body, Id: String(next++), SyncToken: '0', ...(entity === 'Department' ? { Active: true } : {}) };
     if (entity === 'Invoice') {
       const sub = rec.Line.reduce((s, l) => s + l.Amount, 0);
       const tax = rec.Line.reduce((s, l) => s + (l.SalesItemLineDetail.TaxCodeRef.value === '4' ? Math.round(l.Amount * 5) / 100 : 0), 0);

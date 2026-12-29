@@ -105,6 +105,18 @@ export function useMapShop() {
   );
 }
 
+/** Creates a QuickBooks Location named after the shop, and tags the shop with it. */
+export function useCreateShopLocation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<QuickBooksStatusDto>(`/quickbooks/shops/${id}/create-location`),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.status, data);
+      void qc.invalidateQueries({ queryKey: keys.locations });
+    },
+  });
+}
+
 /** Asks for Intuit's sign-in link and sends the browser there; it comes back to this page. */
 export function useConnectQuickBooks() {
   return useMutation({

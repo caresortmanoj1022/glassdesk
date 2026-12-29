@@ -151,6 +151,12 @@ export class QuickBooksController {
   ): Promise<QuickBooksStatusDto> {
     return this.quickbooks.mapShop(id, body);
   }
+
+  @RequirePermission('quickbooks.manage')
+  @Post('shops/:id/create-location')
+  createShopLocation(@Param('id', UuidPipe) id: string): Promise<QuickBooksStatusDto> {
+    return this.quickbooks.createShopLocation(id);
+  }
 }
 
 @Module({

@@ -31,7 +31,7 @@ import { AuditService } from '../audit/audit.service';
 import { env } from '../config/env';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { BUSINESS_SCOPE, QuickBooksAuthError, QuickBooksClient } from './quickbooks.client';
+import { BUSINESS_SCOPE, QuickBooksApiError, QuickBooksAuthError, QuickBooksClient } from './quickbooks.client';
 import {
   EXPENSE_ACCOUNTS_QUERY,
   INCOME_ACCOUNTS_QUERY,
@@ -78,6 +78,11 @@ interface Department {
   Name: string;
   FullyQualifiedName?: string;
 }
+
+/** QuickBooks' error code when a name is already used, here by an inactive location. */
+const DUPLICATE_NAME = '6240';
+const TRACK_LOCATIONS_HINT =
+  'Turn on location tracking in QuickBooks first (Settings → Account and settings → Advanced → Categories → Track locations). QuickBooks Plus and Advanced have it.';
 
 @Injectable()
 export class QuickBooksService {
@@ -547,6 +552,49 @@ export class QuickBooksService {
     return (res.QueryResponse.Department ?? [])
       .map((d) => ({ id: d.Id, name: d.FullyQualifiedName ?? d.Name }))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Creates a QuickBooks Location named after the shop and tags the shop with it, so the owner
+   * doesn't have to type the shops into QuickBooks. If QuickBooks already has an active location
+   * with that name, that one is used instead.
+   */
+  async createShopLocation(locationId: string): Promise<QuickBooksStatusDto> {
+    const conn = await this.businessConnection();
+    const shop = await this.prisma.db.location.findFirst({ where: { id: locationId, deletedAt: null } });
+    if (!shop) throw new NotFoundException('Location not found');
+    const name = shop.name.trim().slice(0, 100);
+
+    const same = (await this.quickBooksLocations()).find(
+      (l) => l.name.toLowerCase() === name.toLowerCase(),
+    );
+    let quickbooksLocationId = same?.id;
+    if (!quickbooksLocationId) {
+      const prefs = await this.withAccess(conn, (token) =>
+        this.client.query<{
+          Preferences?: { AccountingInfoPrefs?: { TrackDepartments?: boolean } }[];
+        }>(conn.realmId, token, 'select * from Preferences'),
+      );
+      if (prefs.QueryResponse.Preferences?.[0]?.AccountingInfoPrefs?.TrackDepartments !== true) {
+        throw new BadRequestException(TRACK_LOCATIONS_HINT);
+      }
+      try {
+        const res = await this.withAccess(conn, (token) =>
+          this.client.request<{ Department: Department }>(conn.realmId, token, 'POST', 'department', {
+            Name: name,
+          }),
+        );
+        quickbooksLocationId = res.Department.Id;
+      } catch (e) {
+        if (!(e instanceof QuickBooksApiError)) throw e;
+        throw new BadRequestException(
+          e.code === DUPLICATE_NAME
+            ? `QuickBooks already has a location called “${name}”, but it is inactive. Make it active in QuickBooks, then pick it here.`
+            : `QuickBooks did not create the location: ${e.message}`,
+        );
+      }
+    }
+    return this.mapShop(locationId, { quickbooksLocationId });
   }
 
   /** Sets which QuickBooks Location a shop's invoices, payments and bills are tagged with. */

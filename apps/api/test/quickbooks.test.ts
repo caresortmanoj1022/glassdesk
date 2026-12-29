@@ -25,6 +25,9 @@ class FakeIntuit {
     { Id: '1', Name: 'Nisku' },
     { Id: '2', Name: 'Leduc' },
   ];
+  /** Inactive locations: QuickBooks refuses a new one with the same name. */
+  inactiveDepartments: string[] = [];
+  trackLocations = true;
   private issued = 0;
 
   fetch: typeof fetch = async (input, init) => {
@@ -55,8 +58,24 @@ class FakeIntuit {
     if (url.includes('/tokens/revoke')) return new Response('', { status: 200 });
     if (url.includes('/companyinfo/'))
       return json(200, { CompanyInfo: { CompanyName: 'Sandbox Glass Co' } });
+    if (url.includes('/query?') && url.includes('Preferences'))
+      return json(200, {
+        QueryResponse: {
+          Preferences: [{ AccountingInfoPrefs: { TrackDepartments: this.trackLocations } }],
+        },
+      });
     if (url.includes('/query?'))
       return json(200, { QueryResponse: { Department: this.departments } });
+    if (url.includes('/department?') && init?.method === 'POST') {
+      const { Name } = JSON.parse(body) as { Name: string };
+      if (this.inactiveDepartments.includes(Name) || this.departments.some((d) => d.Name === Name))
+        return json(400, {
+          Fault: { Error: [{ Message: 'Duplicate Name Exists Error', code: '6240' }] },
+        });
+      const made = { Id: String(100 + this.departments.length), Name };
+      this.departments.push(made);
+      return json(200, { Department: made });
+    }
     return json(404, {});
   };
 
@@ -270,6 +289,50 @@ describe('QuickBooks connection', () => {
     expect(await prisma.system.auditLog.count({ where: { action: 'quickbooks_location' } })).toBe(
       2,
     );
+  });
+
+  it('creates a shop\'s location in QuickBooks and tags the shop with it', async () => {
+    await connect(owner, '9130');
+    const shopName = (await prisma.system.location.findUniqueOrThrow({ where: { id: fx.locA } }))
+      .name;
+    const create = (id: string) => owner.post(`/quickbooks/shops/${id}/create-location`);
+
+    // Location tracking is off in this QuickBooks: say how to turn it on, and create nothing.
+    intuit.trackLocations = false;
+    const off = await create(fx.locA);
+    expect(off.status).toBe(400);
+    expect(off.body.message).toContain('Track locations');
+    expect(intuit.calls.some((c) => c.url.includes('/department?'))).toBe(false);
+
+    intuit.trackLocations = true;
+    intuit.inactiveDepartments = [shopName];
+    const inactive = await create(fx.locA);
+    expect(inactive.status).toBe(400);
+    expect(inactive.body.message).toContain('inactive');
+
+    intuit.inactiveDepartments = [];
+    const made = await create(fx.locA);
+    expect(made.status).toBe(201);
+    const posted = intuit.calls.find((c) => c.url.includes('/department?'))!;
+    expect(posted.url).toContain('sandbox-quickbooks.api.intuit.com/v3/company/9130/department');
+    expect(JSON.parse(posted.body)).toEqual({ Name: shopName });
+    expect(made.body.shops.find((s: { id: string }) => s.id === fx.locA)).toMatchObject({
+      quickbooksLocationId: '102',
+      quickbooksLocationName: shopName,
+    });
+    expect(await prisma.system.auditLog.count({ where: { action: 'quickbooks_location' } })).toBe(
+      1,
+    );
+
+    // A location with the shop's name already there is used, not made twice.
+    const posts = intuit.calls.filter((c) => c.url.includes('/department?')).length;
+    await prisma.system.location.update({ where: { id: fx.locB }, data: { name: 'leduc' } });
+    const reused = await create(fx.locB);
+    expect(reused.body.shops.find((s: { id: string }) => s.id === fx.locB)).toMatchObject({
+      quickbooksLocationId: '2',
+    });
+    expect(intuit.calls.filter((c) => c.url.includes('/department?')).length).toBe(posts);
+
   });
 
   it('refreshes an expiring token, and asks to reconnect when QuickBooks refuses it', async () => {
