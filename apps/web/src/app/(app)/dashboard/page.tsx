@@ -3,7 +3,7 @@
 import { ROLE_LABELS } from '@glassdesk/shared';
 import Link from 'next/link';
 import { NAV_ITEMS } from '@/components/layout/nav';
-import { Badge, Card, CardBody, PageHeader } from '@/components/ui/card';
+import { Card, CardBody, PageHeader } from '@/components/ui/card';
 import { useMe } from '@/lib/queries';
 
 export default function DashboardPage() {
@@ -31,11 +31,7 @@ export default function DashboardPage() {
                   </span>
                   <span className="flex flex-col gap-1">
                     <span className="font-medium">{item.label}</span>
-                    {item.milestone ? (
-                      <Badge>Milestone {item.milestone}</Badge>
-                    ) : (
-                      <Badge tone="success">Available</Badge>
-                    )}
+                    <span className="text-sm text-muted">{item.description}</span>
                   </span>
                 </CardBody>
               </Card>

@@ -59,7 +59,6 @@ function NavTabs({ items }: { items: NavItem[] }) {
               className={cn(
                 'relative flex h-12 shrink-0 items-center gap-2 px-3 text-sm font-medium text-muted transition-colors hover:text-fg',
                 active && 'text-fg after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t after:bg-accent',
-                item.milestone && !active && 'opacity-60',
               )}
             >
               <Icon className={cn('hidden size-[18px] lg:block', active && 'text-primary')} />
@@ -77,10 +76,8 @@ const BAR_SLOTS = 4;
 /** Phone: a thumb-reach bar with the main screens and a "More" sheet for the rest. */
 function BottomBar({ items, onMore, moreOpen }: { items: NavItem[]; onMore: () => void; moreOpen: boolean }) {
   const pathname = usePathname();
-  // Screens that already exist come first; unbuilt ones live under "More".
-  const ordered = [...items.filter((i) => !i.milestone), ...items.filter((i) => i.milestone)];
-  const shown = ordered.length <= BAR_SLOTS + 1 ? ordered : ordered.slice(0, BAR_SLOTS);
-  const hasMore = shown.length < ordered.length;
+  const shown = items.length <= BAR_SLOTS + 1 ? items : items.slice(0, BAR_SLOTS);
+  const hasMore = shown.length < items.length;
   const moreActive = hasMore && !shown.some((i) => isActive(pathname, i.href));
   const cell = 'flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted';
   return (
