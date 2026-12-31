@@ -17,6 +17,7 @@ import { ReportsModule } from './reports/reports.controller';
 import { StatementsModule } from './statements/statements.controller';
 import { StockModule } from './stock/stock.controller';
 import { HealthModule } from './health/health.controller';
+import { LegacyImportModule } from './legacy-import/legacy-import.controller';
 import { LocationsModule } from './locations/locations.module';
 import { PrismaModule } from './prisma/prisma.service';
 import { PurchasingModule } from './purchasing/purchasing.module';
@@ -49,6 +50,7 @@ import { UsersModule } from './users/users.module';
     PaymentsModule,
     StatementsModule,
     ExportsModule,
+    LegacyImportModule,
     ReportsModule,
     StockModule,
     PurchasingModule,

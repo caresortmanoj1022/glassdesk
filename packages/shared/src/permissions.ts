@@ -32,6 +32,8 @@ export const PERMISSIONS = [
   /** Manage suppliers; write, place, receive and cancel purchase orders. */
   'purchasing.write',
   'reports.read',
+  /** Bring in customers, jobs and unpaid invoices from the old system. Owner only. */
+  'data.import',
   /** Connect and set up QuickBooks (owner). */
   'quickbooks.manage',
   'device.unlock',
