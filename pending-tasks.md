@@ -3,6 +3,7 @@
 Last updated: 10 December 2026. Finished work is in [done-tasks.md](done-tasks.md). Today's work is in [working-tasks.md](working-tasks.md).
 
 ## Do now: follow-ups from milestone 1
+- [ ] Update Node.js on this PC to 24.22.1 or later (Alberta's new all-year UTC-6). Until then the app shows local times an hour out; `/health` says `clock: "out-of-date"`.
 - [ ] Run `pnpm dev` end to end. Only the built app (`nest build` and `next start`) was tested.
 - [ ] Check the "too many attempts" message in a browser (added after the last e2e run).
 - [ ] Change the local PostgreSQL superuser password (it is `postgres`) and the `glassdesk` role password before the machine is used for anything real.
@@ -136,10 +137,12 @@ Material from the client:
 ## Milestone 10: Launch (week 15)
 - [ ] Client testing and fixes
 - [ ] Production hosting, backups, HTTPS (`COOKIE_SECURE=true`), monitoring
+- [ ] On the server: Node.js 24.22.1 or later, and `/health` shows `clock: "ok"`
 - [ ] Run both systems side by side for a few days, check totals with the client, switch the old system off
 
 ## Known limits to keep in mind
-- Raw SQL (`$queryRaw`) is not location-scoped. Only sequences and health use it.
+- Raw SQL (`$queryRaw`) is not location-scoped. It is used only for sequences, health, row locks and counting a user's locations, none of which return another location's data.
+- `GET /payments?withCredit=true` filters after paging, so a page can come back short. No screen uses it yet; fix before one does.
 - One-to-one relations to a location-scoped table can't be filtered when included; the parent record is filtered instead.
 - The login rate limit is per IP, so the whole shop may share one IP. 10 per minute is fine for normal use; raise `LOGIN_RATE_LIMIT` if needed.
 
