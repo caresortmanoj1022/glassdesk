@@ -464,4 +464,148 @@ export const SCENES = {
       await d.caption('', 300);
     },
   },
+
+  // ───────── Milestone 4: jobs (30 Dec 2026)
+  'job-move': {
+    title: 'Move a job to another shop',
+    milestone: 4,
+    async prepare() {
+      const manager = await apiAs('manager.nisku@example.com');
+      const [job] = (await ok(await manager.get('/api/jobs?status=SCHEDULED'), 'jobs')).items;
+      await manager.dispose();
+      return { job };
+    },
+    async run(page, d, { job }) {
+      await d.login('owner@example.com');
+      await d.caption('Booked at the wrong shop? The owner can move a job', 1500);
+      await d.click(page.getByTestId('location-switcher'), 700);
+      await d.click(page.getByRole('menuitem', { name: /All locations/ }), 1500);
+      await page.goto(`${BASE}/jobs/${job.id}`);
+      await sleep(1500);
+      await d.caption(`Job #${job.number} is at Nisku`, 2000);
+      await d.click(page.getByRole('button', { name: 'Move to another shop' }), 1200);
+      await d.caption('Its open invoice and the payments made for it move too', 2500);
+      await d.type(page.getByLabel('Reason'), 'Customer is closer to Leduc');
+      await d.click(page.getByRole('button', { name: 'Move job' }), 2200);
+      await d.caption('Now at Leduc, in Leduc’s lists, calendar and reports', 3000);
+      await d.caption('The move and the reason are in the job’s history');
+      await d.click(page.getByRole('link', { name: 'Every change' }), 3500);
+      await d.caption('', 300);
+    },
+  },
+
+  // ───────── Milestone 9: data transfer (30 Dec 2026)
+  'import-urable': {
+    title: 'Import old records from Urable',
+    milestone: 9,
+    async run(page, d) {
+      await d.login('owner@example.com');
+      await d.caption('Bringing in your history from Urable: Settings → Import old records', 1200);
+      await d.click(d.nav('Settings'), 1200);
+      await d.click(page.getByRole('link', { name: /Import old records/ }), 1800);
+      await d.caption('Export Customers and Jobs from Urable, then pick the two files here', 2800);
+      await d.select(page.getByLabel('Put every job in'), 'Nisku');
+      const files = urableSample();
+      await d.point(page.getByLabel('Customers file'));
+      await page.getByLabel('Customers file').setInputFiles({ name: 'customers.csv', mimeType: 'text/csv', buffer: Buffer.from(files.customers) });
+      await sleep(800);
+      await d.point(page.getByLabel('Jobs file'));
+      await page.getByLabel('Jobs file').setInputFiles({ name: 'jobs.csv', mimeType: 'text/csv', buffer: Buffer.from(files.jobs) });
+      await sleep(800);
+      await d.caption('“Check files” is a trial run: nothing is saved yet');
+      await d.click(page.getByRole('button', { name: 'Check files' }), 1500);
+      await d.show(page.getByText('Ready to import'), 1200);
+      await d.caption('What would come in, and anything that needs a look first', 3500);
+      page.once('dialog', (dialog) => dialog.accept());
+      await d.click(page.getByRole('button', { name: 'Import' }), 2000);
+      await d.show(page.getByText('Imported', { exact: true }), 1500);
+      await d.caption('Customers in Urable twice are merged into one', 2000);
+      await d.click(d.nav('Customers'), 1000);
+      await d.type(page.getByLabel('Search customers'), 'Prairie');
+      await sleep(1200);
+      await d.click(page.getByRole('link', { name: /Prairie Haulage/ }).first(), 1500);
+      await d.caption('Their old jobs keep their Urable numbers, with what they still owe', 3500);
+      await d.caption('', 300);
+    },
+  },
+
+  // ───────── Help built into the app (31 Dec 2026)
+  help: {
+    title: 'Help button: answers from the user guide',
+    milestone: 1,
+    async run(page, d) {
+      await d.login('manager.nisku@example.com');
+      await page.goto(`${BASE}/invoices`);
+      await sleep(1200);
+      await d.caption('New: a help button on every screen, bottom right', 1500);
+      await d.click(page.getByRole('button', { name: 'Help: ask how to do something' }), 1000);
+      const panel = page.getByRole('dialog', { name: 'Help' });
+      await d.caption('It suggests questions for the screen you are on', 2500);
+      await d.click(panel.getByRole('button', { name: 'How do I record a payment?' }), 1500);
+      await d.caption('Step-by-step answers from the user guide', 3000);
+      await d.caption('Or ask in your own words');
+      await d.type(panel.getByLabel('Your question'), 'customer paid three invoices with one cheque');
+      await d.click(panel.getByRole('button', { name: 'Ask' }), 1500);
+      await d.show(panel.getByTestId('help-answer').last(), 3500);
+      await d.caption('Spelling mistakes are fine too');
+      await d.type(panel.getByLabel('Your question'), 'monthly statment');
+      await d.click(panel.getByRole('button', { name: 'Ask' }), 1500);
+      await d.show(panel.getByTestId('help-answer').last(), 3000);
+      await d.caption('It works without the internet or any AI service: nothing leaves the app', 3000);
+      await d.click(panel.getByRole('button', { name: 'Close help' }), 600);
+
+      await d.login('tech1@example.com');
+      await d.caption('Answers fit each person’s role. A technician asks about payments…');
+      await d.click(page.getByRole('button', { name: 'Help: ask how to do something' }), 800);
+      await d.type(page.getByRole('dialog', { name: 'Help' }).getByLabel('Your question'), 'how do I record a payment');
+      await d.click(page.getByRole('dialog', { name: 'Help' }).getByRole('button', { name: 'Ask' }), 1500);
+      await d.caption('…and is told it needs a manager or the owner', 3500);
+      await d.caption('', 300);
+    },
+  },
+
+  // ───────── Milestone 6: stock (31 Dec 2026)
+  'count-sheet': {
+    title: 'Printable stock count sheet',
+    milestone: 6,
+    async run(page, d) {
+      await d.login('manager.nisku@example.com');
+      await d.caption('Stock counts can now start on paper', 1200);
+      await page.goto(`${BASE}/stock/counts`);
+      await sleep(1200);
+      await d.click(page.getByRole('button', { name: 'Start a count' }), 1000);
+      await d.click(page.getByRole('dialog').getByRole('button', { name: 'Start count' }), 1800);
+      await d.caption('“Print count sheet” prints the list of parts to count');
+      await d.point(page.getByRole('button', { name: 'Print count sheet' }));
+      await sleep(1500);
+      await page.emulateMedia({ media: 'print' });
+      await d.caption('Every part with a box to write in, and no numbers to copy', 5000);
+      await page.emulateMedia({ media: 'screen' });
+      await d.caption('Then type what was written on the sheet, and post the count', 3000);
+      await d.caption('', 300);
+    },
+  },
 };
+
+/** A small Urable export (both files in Urable's own layout). Every name and number is made up. */
+function urableSample() {
+  const row = (cells) => cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',');
+  const C = ['ID', 'Type', 'Status', 'First Name', 'Last Name', 'Name', 'Address Line 1', 'Address Line 2', 'City', 'State', 'Postal Code', 'Country', 'Phone Number', 'Email', 'Notes', 'Tax Exempt', 'Created'];
+  const J = ['ID', 'Job #', 'Type', 'Status', 'Title', 'Payment Status', 'Customer Name', 'Customer Email', 'Customer Phone Number', 'Drop off', 'Start', 'End', 'Completed', 'Assignees', 'Items', 'VINs', 'License Plates', 'Stock Numbers', 'Line Items', 'Subtotal', 'Tax Rate', 'Tax Amount', 'Non Taxable Amount', 'Discount Amount', 'Adjustments', 'Total', 'Amount Paid', 'Amount Due', 'Tip', 'Address Line 1', 'Address Line 2', 'City', 'State', 'Postal Code', 'Country', 'Custom Data', 'Notes', 'Created'];
+  const jobDefaults = { Type: 'shop', 'Tax Rate': '5%', 'Discount Amount': '$0.00', Tip: '$0.00' };
+  const customer = (c) => row(C.map((h) => c[h] ?? ''));
+  const job = (c) => row(J.map((h) => c[h] ?? jobDefaults[h] ?? ''));
+  const customers = [
+    row(C),
+    customer({ ID: 'u-1', Type: 'business', 'First Name': 'Prairie Haulage', Name: 'Prairie Haulage', 'Phone Number': '+17805550101', Email: 'ap@prairie.example', Created: '1/15/26, 9:00 a.m.' }),
+    customer({ ID: 'u-2', Type: 'business', 'First Name': 'Prairie Haulage', Name: 'Prairie Haulage', 'Phone Number': '+17805550199', Created: '3/2/26, 9:00 a.m.' }),
+    customer({ ID: 'u-3', Type: 'person', 'First Name': 'Robin', 'Last Name': 'Kessler', Name: 'Robin Kessler', 'Phone Number': '+17805550177', City: 'Leduc', State: 'AB', Country: 'CA', Created: '2/1/26, 10:00 a.m.' }),
+  ];
+  const jobs = [
+    row(J),
+    job({ ID: 'j1', 'Job #': '1500', Status: 'completed', Title: '2023 Ford F-150', 'Payment Status': 'paid', 'Customer Name': 'Prairie Haulage', Completed: '11/3/26, 10:45 a.m.', Created: '11/2/26, 2:15 p.m.', Items: '2023 Ford F-150', 'Line Items': 'Windshield Replacement', Subtotal: '$400.00', 'Tax Amount': '$20.00', Total: '$420.00', 'Amount Paid': '$420.00', 'Amount Due': '$0.00' }),
+    job({ ID: 'j2', 'Job #': '1501', Status: 'completed', Title: 'Fleet unit 12', 'Payment Status': 'pending', 'Customer Name': 'Prairie Haulage', Completed: '12/10/26, 4:00 p.m.', Created: '12/9/26, 9:00 a.m.', Items: '2021 Western Star 4900', 'Line Items': 'Windshield Replacement', Subtotal: '$600.00', 'Tax Amount': '$30.00', Total: '$630.00', 'Amount Paid': '$100.00', 'Amount Due': '$530.00' }),
+    job({ ID: 'j3', 'Job #': '1502', Status: 'completed', Title: '2019 Honda CR-V', 'Payment Status': 'paid', 'Customer Name': 'Robin Kessler', Completed: '12/18/26, 11:00 a.m.', Created: '12/17/26, 3:00 p.m.', Items: '2019 Honda CR-V', 'Line Items': 'Rock Chip Repair', Subtotal: '$35.00', 'Tax Amount': '$1.75', Total: '$36.75', 'Amount Paid': '$36.75', 'Amount Due': '$0.00' }),
+  ];
+  return { customers: customers.join('\r\n'), jobs: jobs.join('\r\n') };
+}

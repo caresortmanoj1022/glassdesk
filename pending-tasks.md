@@ -9,7 +9,7 @@ Last updated: 10 December 2026. Finished work is in [done-tasks.md](done-tasks.m
 - [ ] Change the local PostgreSQL superuser password (it is `postgres`) and the `glassdesk` role password before the machine is used for anything real.
 - [x] Redis 6.2+ for BullMQ: Memurai Developer (Redis 7.2) runs as a Windows service on :6379; the old Redis 3.0 service is disabled.
 - [ ] Decide whether `.vscode/` should be committed or added to `.gitignore`.
-- [ ] Add web unit tests (Vitest) for the location switcher and the forms.
+- [x] Web unit tests (Vitest, jsdom): location switcher, receive-payment dialog, customer form, count sheet (`pnpm --filter @glassdesk/web test`, part of `pnpm test`).
 - [x] Separate databases: e2e tests on `glassdesk_e2e` (they refuse any other), demos on a fresh `glassdesk_demo` (`pnpm demo:db`). The old `demo-data/demo.sql` with test leftovers is removed.
 - [ ] Deploy a test link for the milestone 1 demo (hosting not chosen yet).
 - [ ] Milestone 1 demo for the client, then collect feedback.
@@ -97,7 +97,7 @@ Material from the client:
 - [x] Stock counts: start a count per location, enter shelf quantities (saved part by part, iPad friendly), post the differences to the ledger; uncounted parts are left alone; one open count per location; cancel keeps the record
 - [ ] Client to confirm: a transfer is one step (no "in transit"), and only someone who sees both locations (the owner) can make one
 - [ ] Client to confirm: only managers and the owner enter and post counts (technicians can view); stock found with no cost history is valued at the last known cost, or $0 for a part never received
-- [ ] Printable count sheet, for counting on paper first (if they want it)
+- [x] Printable count sheet (Print count sheet on an open count): parts and blank boxes, without the system's numbers; prints what the list shows, so "Not counted" prints only what is left
 - [ ] Client to confirm: average cost for stock value; jobs may be completed with no stock (level goes below zero and shows as low); technicians see stock but cannot adjust it
 - [ ] Opening stock count (today, part numbers only exist as free text in job notes)
 
@@ -142,7 +142,6 @@ Material from the client:
 
 ## Known limits to keep in mind
 - Raw SQL (`$queryRaw`) is not location-scoped. It is used only for sequences, health, row locks and counting a user's locations, none of which return another location's data.
-- `GET /payments?withCredit=true` filters after paging, so a page can come back short. No screen uses it yet; fix before one does.
 - One-to-one relations to a location-scoped table can't be filtered when included; the parent record is filtered instead.
 - The login rate limit is per IP, so the whole shop may share one IP. 10 per minute is fine for normal use; raise `LOGIN_RATE_LIMIT` if needed.
 
