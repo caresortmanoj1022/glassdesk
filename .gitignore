@@ -20,3 +20,7 @@ apps/api/.test-storage/
 # Client screen recordings (private, large)
 docs/*.mp4
 demo-videos/
+
+# Private client brief and notes: kept locally, not in git
+requirement.txt
+understanding-project.md
