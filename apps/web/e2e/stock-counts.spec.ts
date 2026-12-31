@@ -130,6 +130,18 @@ test('a count can be cancelled without changing stock; technicians only look', a
   await expect(tech.getByRole('textbox', { name: /^Counted / })).toHaveCount(0);
   await expect(tech.getByRole('button', { name: 'Post count' })).toHaveCount(0);
 
+  // Anyone looking can print the paper sheet: the parts and blank boxes, not the screen.
+  await expect(tech.getByRole('button', { name: 'Print count sheet' })).toBeEnabled();
+  await tech.emulateMedia({ media: 'print' });
+  const sheet = tech.getByTestId('count-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText(/Stock count #\d+ · Nisku/);
+  await expect(tech.getByTestId('count-sheet-line').first()).toBeVisible();
+  await expect(sheet).not.toContainText('In system');
+  await expect(tech.getByTestId('count-progress')).toBeHidden();
+  await tech.screenshot({ path: info.outputPath('count-sheet.png'), fullPage: true });
+  await tech.emulateMedia({ media: 'screen' });
+
   await page.getByRole('button', { name: 'Cancel count' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel count' }).click();
   await expect(page.getByRole('heading', { name: /Count #\d+/ })).toContainText('Cancelled');
