@@ -25,3 +25,5 @@ export * from './schemas/report';
 export * from './schemas/quickbooks';
 export * from './schemas/search';
 export * from './schemas/import';
+export * from './help/articles';
+export * from './help/search';

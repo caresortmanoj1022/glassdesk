@@ -12,6 +12,7 @@ import { useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { DeviceLock } from './device-lock';
 import { GlobalSearch } from './global-search';
+import { HelpAssistant } from './help-assistant';
 import { LocationSwitcher } from './location-switcher';
 import { NAV_ITEMS, type NavItem } from './nav';
 import { useIdleLock } from './use-idle-lock';
@@ -198,12 +199,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <NavTabs items={items} />
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-8 lg:px-8 print:max-w-none print:p-0">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-40 sm:px-6 md:pb-24 lg:px-8 print:max-w-none print:p-0">{children}</main>
 
       <div className="print:hidden">
         <BottomBar items={items} moreOpen={drawer} onMore={() => setDrawer((v) => !v)} />
       </div>
       {drawer && <MoreSheet items={items} onClose={() => setDrawer(false)} />}
+      <HelpAssistant me={data} />
     </div>
   );
 }
