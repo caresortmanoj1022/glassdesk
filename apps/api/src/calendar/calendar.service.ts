@@ -13,6 +13,7 @@ import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { assertWithinOpeningHours } from '../locations/opening-hours';
 import { PrismaService } from '../prisma/prisma.service';
+import { lockRows } from '../prisma/row-lock';
 
 const eventInclude = {
   customer: { select: { displayName: true, type: true, phone: true, email: true } },
@@ -103,6 +104,7 @@ export class CalendarService {
   /** Move, resize or reassign an appointment. Audited with before/after. */
   async reschedule(id: string, input: RescheduleInput): Promise<CalendarEventDto> {
     return this.prisma.db.$transaction(async (tx) => {
+      await lockRows(tx, 'jobs', [id]);
       const before = await tx.job.findFirst({ where: { id, deletedAt: null } });
       if (!before) throw new NotFoundException('Appointment not found');
       if (!RESCHEDULABLE_STATUSES.includes(before.status)) {

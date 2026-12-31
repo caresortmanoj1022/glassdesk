@@ -1,8 +1,9 @@
 'use client';
 
-import { formatCents, parseDollarsToCents, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentDto, type PaymentMethod } from '@glassdesk/shared';
+import { APP_CONFIG, formatCents, parseDollarsToCents, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentDto, type PaymentMethod } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
 import { useEffect, useMemo, useState } from 'react';
+import { centsToInput } from '@/components/catalog/use-catalog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -22,7 +23,7 @@ const toCents = (s: string): number | null => {
     return null;
   }
 };
-const toInput = (c: number) => (c / 100).toFixed(2);
+const toInput = (c: number) => centsToInput(c);
 
 export type ReceiveMode =
   /** New money in. `invoiceId` limits it to one invoice (from the invoice page). */
@@ -61,7 +62,10 @@ export function ReceivePaymentDialog({
 
   const [method, setMethod] = useState<PaymentMethod>('CHEQUE');
   const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(DateTime.now().toISODate()!);
+  // "Today" and a back-dated day are the shop's days, not the device's.
+  const zone =
+    me?.locations.find((l) => l.id === (askLocation ? locationId : me.activeLocationId))?.timezone ?? APP_CONFIG.defaultTimezone;
+  const [date, setDate] = useState(DateTime.now().setZone(APP_CONFIG.defaultTimezone).toISODate()!);
   const [reference, setReference] = useState('');
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState(false);
@@ -102,14 +106,14 @@ export function ReceivePaymentDialog({
   const save = usePaymentMutation((_: void) => {
     const allocations = parsed.filter((p) => (p.cents ?? 0) > 0).map((p) => ({ invoiceId: p.i.id, amountCents: p.cents! }));
     if (mode.kind === 'apply') return api.post<PaymentDto>(`/payments/${mode.payment.id}/apply`, { allocations });
-    const today = date === DateTime.now().toISODate();
+    const today = date === DateTime.now().setZone(zone).toISODate();
     return api.post<PaymentDto>('/payments', {
       customerId,
       locationId: askLocation ? locationId : undefined,
       method,
       amountCents: available,
       // A past date is recorded at midday so it stays on that day in any time zone nearby.
-      receivedAt: today ? undefined : DateTime.fromISO(`${date}T12:00`).toISO(),
+      receivedAt: today ? undefined : DateTime.fromISO(`${date}T12:00`, { zone }).toISO(),
       reference: reference || null,
       allocations,
     });
@@ -176,7 +180,7 @@ export function ReceivePaymentDialog({
           ) : (
             <p className="text-sm">
               {formatCents(mode.payment.unappliedCents)} of the {PAYMENT_METHOD_LABELS[mode.payment.method].toLowerCase()} payment from{' '}
-              {DateTime.fromISO(mode.payment.receivedAt).toFormat(DATE)} is not used yet.
+              {DateTime.fromISO(mode.payment.receivedAt, { zone }).toFormat(DATE)} is not used yet.
             </p>
           )}
 
@@ -193,6 +197,7 @@ export function ReceivePaymentDialog({
               )}
             </div>
             {open.isPending && <p className="text-sm text-muted">Loading invoices…</p>}
+            {open.isError && <Alert>Could not load the unpaid invoices: {errorMessage(open.error)}</Alert>}
             {open.isSuccess && invoices.length === 0 && <p className="text-sm text-muted">No unpaid invoices. The whole amount will be kept as credit.</p>}
             <ul className="divide-y divide-border rounded-lg border border-border">
               {invoices.map((i) => (
@@ -237,7 +242,8 @@ export function ReceivePaymentDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending}>
+            {/* Until the invoices load, saving would quietly keep the whole amount as credit. */}
+            <Button type="submit" disabled={save.isPending || !open.isSuccess}>
               {mode.kind === 'apply' ? 'Apply credit' : 'Save payment'}
             </Button>
           </div>

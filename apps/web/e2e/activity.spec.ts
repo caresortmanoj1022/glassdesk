@@ -20,6 +20,7 @@ test('manager deletes a customer, brings it back and reads its history', async (
 
   // Delete it from its page.
   await page.goto(`/customers/${id}`);
+  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText('Deleted', { exact: true })).toBeVisible();
 

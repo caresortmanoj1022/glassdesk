@@ -24,7 +24,8 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-    const next = encodeURIComponent(window.location.pathname);
+    // Keep the search too (e.g. ?q=), so signing in again lands on the same list.
+    const next = encodeURIComponent(window.location.pathname + window.location.search);
     window.location.assign(`/login?next=${next}`);
   }
   if (res.status === 204) return undefined as T;

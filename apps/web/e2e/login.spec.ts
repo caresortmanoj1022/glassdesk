@@ -50,3 +50,31 @@ test('shared iPad: technician unlocks with a PIN and locks again', async ({ page
   await page.getByTestId('device-lock').click();
   await expect(page.getByRole('heading', { name: "Who's working?" })).toBeVisible();
 });
+
+test('shared iPad locks itself after 15 minutes without a tap, even on Today', async ({ page }) => {
+  await page.clock.install();
+  await login(page, 'ipad.nisku@example.com');
+  await page.getByRole('button', { name: 'Tara Technician' }).click();
+  for (const d of '1111') await page.getByRole('button', { name: d, exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('heading', { name: /Hello, Tara/ })).toBeVisible();
+  await page.goto('/today');
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+
+  // A tap at 10 minutes keeps it open; 16 quiet minutes after that lock it.
+  await page.clock.fastForward('10:00');
+  await page.getByRole('heading', { name: 'Today' }).click();
+  await page.clock.fastForward('10:00');
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await page.clock.fastForward('06:00');
+  await expect(page.getByRole('heading', { name: "Who's working?" })).toBeVisible();
+});
+
+test('after signing in, a link to another website is ignored', async ({ page }) => {
+  await page.goto('/login?next=%2F%5Cexample.org');
+  await page.getByLabel('Email').fill('owner@example.com');
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(page.url()).not.toContain('example.org');
+});

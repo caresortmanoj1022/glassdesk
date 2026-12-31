@@ -22,6 +22,7 @@ export function LocationSwitcher({ me }: { me: MeResponse }) {
   }
 
   return (
+    <>
     <Dropdown>
       <DropdownTrigger
         className="flex h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm font-medium hover:bg-surface-2"
@@ -53,5 +54,11 @@ export function LocationSwitcher({ me }: { me: MeResponse }) {
         ))}
       </DropdownContent>
     </Dropdown>
+    {switchLocation.isError && (
+      <span role="alert" className="text-xs text-danger">
+        Could not switch. Try again.
+      </span>
+    )}
+    </>
   );
 }

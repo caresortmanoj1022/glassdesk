@@ -1,5 +1,6 @@
 'use client';
 
+import { centsToInput } from '@/components/catalog/use-catalog';
 import { formatCents, parseDollarsToCents, quantityToMilli, type PurchaseOrderDto } from '@glassdesk/shared';
 import { ArrowLeft, PackageCheck, Pencil, Send } from 'lucide-react';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ import { useCan, useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { DateField } from '@/components/ui/date-field';
 
-const dollars = (cents: number) => (cents / 100).toFixed(2);
+const dollars = (cents: number) => centsToInput(cents);
 
 export default function OrderPage() {
   const { id } = useParams<{ id: string }>();

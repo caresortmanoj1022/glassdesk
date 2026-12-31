@@ -4,6 +4,7 @@ import {
   bookingOutsideHours,
   calculateLine,
   formatCents,
+  formatQuantity,
   ITEM_KIND_LABELS,
   parseDollarsToCents,
   priceForTier,
@@ -84,7 +85,7 @@ function fromJob(job: JobDto, zone: string): FormState {
       kind: l.kind,
       code: l.code ?? '',
       description: l.description,
-      quantity: l.quantity.replace(/\.?0+$/, '') || '0',
+      quantity: formatQuantity(l.quantity),
       price: centsToInput(l.unitPriceCents),
       taxable: l.taxable,
     })),
@@ -498,14 +499,14 @@ export function JobEditor({
                       aria-label={`Line ${i + 1} type`}
                       value={l.kind}
                       onChange={(e) => setLine(l.key, { kind: e.target.value as ItemKind })}
-                      className="h-8 rounded border border-border bg-surface px-1"
+                      className="h-8 rounded border border-border bg-surface px-1 pointer-coarse:h-11"
                     >
                       <option value="SERVICE">Service</option>
                       <option value="PART">Part</option>
                     </select>
                   )}
-                  <label className="flex items-center gap-1">
-                    <input type="checkbox" checked={l.taxable} onChange={(e) => setLine(l.key, { taxable: e.target.checked })} /> GST
+                  <label className="flex items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:px-1">
+                    <input type="checkbox" className="pointer-coarse:size-5" checked={l.taxable} onChange={(e) => setLine(l.key, { taxable: e.target.checked })} /> GST
                   </label>
                 </p>
               </div>

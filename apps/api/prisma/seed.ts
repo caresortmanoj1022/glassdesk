@@ -375,6 +375,10 @@ async function main(): Promise<void> {
     plans.push({ day, locationId, customer, status });
   }
   plans.sort((a, b) => a.day - b.day);
+  // Today's jobs can be booked for later today. Their start and finish (and the stock they use)
+  // must not be dated after the seed runs, or they sort above anything done afterwards.
+  const seededAt = new Date();
+  const notLater = (d: Date) => (d > seededAt ? seededAt : d);
 
   const techFor = (locationId: string) =>
     locationId === nisku.id ? faker.helpers.arrayElement([tech1.id, tech1.id, manager.id]) : tech2.id;
@@ -436,7 +440,7 @@ async function main(): Promise<void> {
     const reached = plan.status === 'CANCELLED' ? 2 : FLOW.indexOf(plan.status) + 1;
     const history: { fromStatus: JobStatus | null; toStatus: JobStatus; changedAt: Date }[] = [];
     for (let i = 0; i < reached; i++) {
-      history.push({ fromStatus: i === 0 ? null : FLOW[i - 1]!, toStatus: FLOW[i]!, changedAt: i < 2 ? createdAt : start });
+      history.push({ fromStatus: i === 0 ? null : FLOW[i - 1]!, toStatus: FLOW[i]!, changedAt: i < 2 ? createdAt : notLater(start) });
     }
     if (plan.status === 'CANCELLED') history.push({ fromStatus: 'SCHEDULED', toStatus: 'CANCELLED', changedAt: localTime(plan.day - 1, 11) });
 
@@ -457,8 +461,8 @@ async function main(): Promise<void> {
         assignedUserId: plan.status === 'QUOTE' ? null : techFor(plan.locationId),
         ...totals,
         quoteExpiresAt: plan.status === 'QUOTE' ? localTime(plan.day + 30, 17) : null,
-        startedAt: ['IN_PROGRESS', 'COMPLETED', 'INVOICED', 'PAID'].includes(plan.status) ? start : null,
-        completedAt: done ? end : null,
+        startedAt: ['IN_PROGRESS', 'COMPLETED', 'INVOICED', 'PAID'].includes(plan.status) ? notLater(start) : null,
+        completedAt: done ? notLater(end) : null,
         cancelledAt: plan.status === 'CANCELLED' ? localTime(plan.day - 1, 11) : null,
         cancelReason: plan.status === 'CANCELLED' ? 'Customer rescheduled with insurer' : null,
         createdById: plan.locationId === nisku.id ? manager.id : owner.id,

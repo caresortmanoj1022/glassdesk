@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { EMAILS, PASSWORD, seedFixtures, type Fixtures } from './fixtures';
 import { Client, createApp, loginAs } from './helpers';
+import { nodeOffsetMinutes } from '../src/health/clock-check';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -23,6 +24,14 @@ describe('auth', () => {
     const res = await new Client(app).get('/health');
     expect(res.status).toBe(200);
     expect(res.body.db).toBe('ok');
+    expect(['ok', 'out-of-date']).toContain(res.body.clock);
+  });
+
+  it('works out a time zone offset by this Node\'s rules', () => {
+    const at = new Date('2026-12-30T12:00:00Z');
+    expect(nodeOffsetMinutes('UTC', at)).toBe(0);
+    expect(nodeOffsetMinutes('Asia/Kolkata', at)).toBe(330);
+    expect(nodeOffsetMinutes('America/Toronto', at)).toBe(-300);
   });
 
   it('rejects requests without a session', async () => {

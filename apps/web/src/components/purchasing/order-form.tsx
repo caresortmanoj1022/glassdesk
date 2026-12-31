@@ -1,5 +1,6 @@
 'use client';
 
+import { centsToInput } from '@/components/catalog/use-catalog';
 import {
   divRound,
   formatCents,
@@ -35,7 +36,7 @@ interface Line {
   job: string;
 }
 
-const dollars = (cents: number) => (cents / 100).toFixed(2);
+const dollars = (cents: number) => centsToInput(cents);
 const milli = (s: string): number | null => {
   try {
     return quantityToMilli(s.trim());

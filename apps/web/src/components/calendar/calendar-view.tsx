@@ -260,7 +260,7 @@ export function CalendarView({ me }: { me: MeResponse }) {
               aria-selected={view === v.id}
               onClick={() => changeView(v.id)}
               className={cn(
-                'h-9 flex-1 rounded-md px-4 text-sm font-medium lg:flex-none',
+                'h-9 flex-1 rounded-md px-4 text-sm font-medium lg:flex-none pointer-coarse:h-11',
                 view === v.id ? 'bg-primary text-primary-fg' : 'text-muted hover:bg-surface-2',
               )}
             >
@@ -354,7 +354,7 @@ export function CalendarView({ me }: { me: MeResponse }) {
           {toast.text}
           {toast.undo && (
             <button
-              className="h-9 rounded-md px-3 font-semibold underline"
+              className="h-9 rounded-md px-3 font-semibold underline pointer-coarse:h-11"
               onClick={() => {
                 const undo = toast.undo!;
                 setToast(null);
@@ -386,7 +386,7 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium',
+        'flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium pointer-coarse:h-11',
         active ? 'border-primary bg-primary-soft text-primary' : 'border-border bg-surface text-fg hover:bg-surface-2',
       )}
     >

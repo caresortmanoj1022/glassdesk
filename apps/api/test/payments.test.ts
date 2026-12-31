@@ -95,6 +95,22 @@ describe('recording payments', () => {
     expect((await c.post(`/payments/${res.body.id}/apply`, { allocations: [{ invoiceId: later, amountCents: 100 }] })).status).toBe(400);
   });
 
+  it('applies credit to an invoice the same payment already part-paid', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    const res = await c.post('/payments', pay([{ invoiceId: fx.invoiceA, amountCents: 4000 }], 10500));
+    expect(res.body).toMatchObject({ appliedCents: 4000, unappliedCents: 6500 });
+
+    const applied = await c.post(`/payments/${res.body.id}/apply`, { allocations: [{ invoiceId: fx.invoiceA, amountCents: 6500 }] });
+    expect(applied.status).toBe(200);
+    expect(applied.body).toMatchObject({ appliedCents: 10500, unappliedCents: 0 });
+    expect(applied.body.allocations).toEqual([expect.objectContaining({ invoiceId: fx.invoiceA, amountCents: 10500 })]);
+    expect((await c.get(`/invoices/${fx.invoiceA}`)).body).toMatchObject({ status: 'PAID', balanceCents: 0 });
+
+    // Voiding it takes the whole amount back off the invoice.
+    expect((await c.post(`/payments/${res.body.id}/void`, { reason: 'Cheque bounced' })).status).toBe(200);
+    expect((await c.get(`/invoices/${fx.invoiceA}`)).body).toMatchObject({ amountPaidCents: 0, balanceCents: 10500 });
+  });
+
   it('refuses to overpay, to pay another customer or a void invoice, and to apply more than was received', async () => {
     const c = await loginAs(app, EMAILS.managerA);
     expect((await c.post('/payments', pay([{ invoiceId: fx.invoiceA, amountCents: 10501 }], 20000))).status).toBe(400);

@@ -47,6 +47,15 @@ export function DeviceLock({ me }: { me: MeResponse }) {
               </button>
             ))}
           </div>
+          {users.isPending && <p className="text-ink-fg">Loading…</p>}
+          {users.isError && (
+            <p className="text-ink-fg">
+              Could not load the staff list.{' '}
+              <button className="h-11 underline" onClick={() => users.refetch()}>
+                Try again
+              </button>
+            </p>
+          )}
           {users.data?.length === 0 && (
             <p className="text-ink-fg">No one at this location has a PIN yet. A manager can set one under Settings → Users.</p>
           )}

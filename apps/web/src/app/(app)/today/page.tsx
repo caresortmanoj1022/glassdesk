@@ -100,7 +100,10 @@ export default function TodayPage() {
   const day = DateTime.now().setZone(zone).startOf('day').plus({ days: offset });
   const range = useMemo(() => ({ from: day.toUTC().toISO()!, to: day.plus({ days: 1 }).toUTC().toISO()! }), [day]);
   const events = useCalendarEvents(range);
-  const all = (events.data ?? []).filter((e) => e.status !== 'CANCELLED');
+  // The calendar keeps the last day's list while the next one loads; here that would show
+  // yesterday's jobs, with live buttons, under the new day's heading.
+  const loading = events.isPending || events.isPlaceholderData;
+  const all = (loading ? [] : (events.data ?? [])).filter((e) => e.status !== 'CANCELLED');
   const shown = mine ? all.filter((e) => e.assignedUser?.id === myId) : all;
 
   const dayLabel = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : offset === -1 ? 'Yesterday' : day.toFormat('cccc');
@@ -147,8 +150,8 @@ export default function TodayPage() {
       </div>
 
       {events.isError && <Alert>{errorMessage(events.error)}</Alert>}
-      {events.isPending && <p className="text-muted">Loading…</p>}
-      {events.isSuccess && shown.length === 0 && (
+      {loading && !events.isError && <p className="text-muted">Loading…</p>}
+      {!loading && events.isSuccess && shown.length === 0 && (
         <Card>
           <CardBody className="py-12 text-center text-muted">
             {mine ? `Nothing booked for you ${offset === 0 ? 'today' : 'on this day'}.` : `Nothing booked ${offset === 0 ? 'today' : 'on this day'}.`}

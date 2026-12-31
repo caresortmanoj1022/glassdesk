@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import PDFDocument from 'pdfkit';
-import { APP_CONFIG, formatCents, formatDate, type InvoiceDto } from '@glassdesk/shared';
+import { APP_CONFIG, formatCents, formatDate, formatQuantity, type InvoiceDto } from '@glassdesk/shared';
 
 /**
  * The invoice as a PDF file, laid out like the printable invoice page in the web app.
@@ -16,7 +16,7 @@ const MARGIN = 50;
 
 /** "2026-12-21" → "21/12/2026", matching the web page. */
 const day = (iso: string) => formatDate(iso.slice(0, 10));
-const qty = (q: string) => q.replace(/\.?0+$/, '') || '0';
+const qty = formatQuantity;
 const pct = (bps: number) => `${bps / 100}%`;
 
 let logoCache: Buffer | null | undefined;

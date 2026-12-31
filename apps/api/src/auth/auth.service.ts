@@ -66,16 +66,20 @@ export class AuthService {
     const ok = await verifySecret(user.passwordHash, input.password);
     if (!ok || !user.isActive) {
       if (!ok) {
-        const failures = user.failedLoginCount + 1;
-        const lock = failures >= LOGIN_MAX_FAILURES;
         await db.$transaction(async (tx) => {
-          await tx.user.update({
+          // Counted in the database, so guesses sent all at once still add up to the lock.
+          const { failedLoginCount } = await tx.user.update({
             where: { id: user.id },
-            data: {
-              failedLoginCount: lock ? 0 : failures,
-              lockedUntil: lock ? new Date(Date.now() + LOGIN_LOCK_MINUTES * MINUTE) : user.lockedUntil,
-            },
+            data: { failedLoginCount: { increment: 1 } },
+            select: { failedLoginCount: true },
           });
+          const lock = failedLoginCount >= LOGIN_MAX_FAILURES;
+          if (lock) {
+            await tx.user.update({
+              where: { id: user.id },
+              data: { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOGIN_LOCK_MINUTES * MINUTE) },
+            });
+          }
           await this.audit.record(tx, {
             entityType: 'User',
             entityId: user.id,
@@ -238,16 +242,20 @@ export class AuthService {
     const ok = await verifySecret(target.pinHash, input.pin);
     const db = this.prisma.system;
     if (!ok) {
-      const failures = target.failedPinCount + 1;
-      const lock = failures >= PIN_MAX_FAILURES;
       await db.$transaction(async (tx) => {
-        await tx.user.update({
+        // Counted in the database, so PINs tried all at once still add up to the lock.
+        const { failedPinCount } = await tx.user.update({
           where: { id: target.id },
-          data: {
-            failedPinCount: lock ? 0 : failures,
-            pinLockedUntil: lock ? new Date(Date.now() + PIN_LOCK_MINUTES * MINUTE) : target.pinLockedUntil,
-          },
+          data: { failedPinCount: { increment: 1 } },
+          select: { failedPinCount: true },
         });
+        const lock = failedPinCount >= PIN_MAX_FAILURES;
+        if (lock) {
+          await tx.user.update({
+            where: { id: target.id },
+            data: { failedPinCount: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MINUTES * MINUTE) },
+          });
+        }
         await this.audit.record(tx, {
           entityType: 'User',
           entityId: target.id,

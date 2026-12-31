@@ -18,9 +18,10 @@ test('the search box in the header finds a customer and opens them', async ({ pa
   await login(page, 'manager.nisku@example.com');
   await page.goto('/jobs');
 
-  // "/" jumps to the search box from anywhere.
-  await page.keyboard.press('/');
+  // "/" jumps to the search box from anywhere (once the page has loaded, as for a person).
   const box = page.getByRole('combobox', { name: 'Search everything' });
+  await expect(box).toBeVisible();
+  await page.keyboard.press('/');
   await expect(box).toBeFocused();
   await box.fill('aspen valley');
   const results = page.getByRole('listbox', { name: 'Search results' });

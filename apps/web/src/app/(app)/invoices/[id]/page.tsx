@@ -1,6 +1,6 @@
 'use client';
 
-import { formatCents, PAYMENT_METHOD_LABELS, type InvoiceDto } from '@glassdesk/shared';
+import { formatCents, formatDate, formatDateTime, formatQuantity, PAYMENT_METHOD_LABELS, type InvoiceDto } from '@glassdesk/shared';
 import { DateTime } from 'luxon';
 import { ArrowLeft, Ban, ClipboardList, FileDown, Printer, Wallet } from 'lucide-react';
 import Link from 'next/link';
@@ -17,10 +17,10 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useCan } from '@/lib/queries';
-import { DATE, DATE_TIME } from '@/lib/dates';
+import { DATE } from '@/lib/dates';
 
 const day = (iso: string) => DateTime.fromISO(iso).toFormat(DATE);
-const qty = (q: string) => q.replace(/\.?0+$/, '') || '0';
+const qty = formatQuantity;
 
 function VoidDialog({ inv, onClose }: { inv: InvoiceDto; onClose: () => void }) {
   const [reason, setReason] = useState('');
@@ -86,8 +86,8 @@ function Paper({ inv }: { inv: InvoiceDto }) {
           <ClientLogo className="mb-3 h-12" />
           <p className="font-semibold">{inv.issuer.businessName}</p>
           <p>{inv.issuer.locationName}</p>
-          {inv.issuer.addressLines.map((l) => (
-            <p key={l}>{l}</p>
+          {inv.issuer.addressLines.map((l, n) => (
+            <p key={n}>{l}</p>
           ))}
           {inv.issuer.phone && <p>{inv.issuer.phone}</p>}
           {inv.issuer.email && <p>{inv.issuer.email}</p>}
@@ -112,8 +112,8 @@ function Paper({ inv }: { inv: InvoiceDto }) {
         <div>
           <h3 className="mb-1 text-xs font-semibold tracking-wide text-[#555] uppercase">Bill to</h3>
           <p className="font-semibold">{inv.billToName}</p>
-          {inv.billToAddress?.split('\n').map((l) => (
-            <p key={l}>{l}</p>
+          {inv.billToAddress?.split('\n').map((l, n) => (
+            <p key={n}>{l}</p>
           ))}
           {inv.billToEmail && <p>{inv.billToEmail}</p>}
           {inv.customerGstNumber && <p className="mt-1">GST No. {inv.customerGstNumber}</p>}
@@ -237,14 +237,14 @@ export default function InvoicePage() {
         </div>
         {inv.status === 'VOID' && (
           <p className="mb-4 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">
-            Voided {inv.voidedAt ? DateTime.fromISO(inv.voidedAt).toFormat(DATE_TIME) : ''}
+            Voided {inv.voidedAt ? formatDateTime(inv.voidedAt) : ''}
             {inv.voidedBy ? ` by ${inv.voidedBy.name}` : ''}: {inv.voidReason}
           </p>
         )}
       </div>
       <Paper inv={inv} />
       <p className="mt-3 text-xs text-muted print:hidden">
-        Issued by {inv.createdBy?.name ?? 'someone'} on {DateTime.fromISO(inv.createdAt).toFormat(DATE_TIME)}. Invoices cannot be edited; void and re-issue to correct one.
+        Issued by {inv.createdBy?.name ?? 'someone'} on {formatDateTime(inv.createdAt)}. Invoices cannot be edited; void and re-issue to correct one.
       </p>
       {inv.payments.length > 0 && (
         <section className="mt-6 print:hidden" aria-labelledby="payments-title">
@@ -260,7 +260,7 @@ export default function InvoicePage() {
                   </span>
                   <span className="block text-muted">
                     {[
-                      DateTime.fromISO(p.receivedAt).toFormat(DATE),
+                      formatDate(p.receivedAt),
                       p.reference && `ref ${p.reference}`,
                       p.paymentAmountCents !== p.amountCents && `part of a ${formatCents(p.paymentAmountCents)} payment`,
                       p.voided && 'void',

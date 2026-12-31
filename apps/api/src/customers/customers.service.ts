@@ -16,6 +16,7 @@ import {
 } from '@glassdesk/shared';
 import type { Prisma, Vehicle } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Tx } from '../prisma/types';
 
@@ -161,6 +162,8 @@ export class CustomersService {
     const db = this.prisma.db;
     if (!(await db.customer.count({ where: { id } }))) throw new NotFoundException('Customer not found');
     const open = { customerId: id, status: { not: 'VOID' } } satisfies Prisma.InvoiceWhereInput;
+    // Technicians see a customer's jobs but not their invoices or what they owe.
+    const money = requireAuth().permissions.has('invoices.read');
     const [jobs, jobCount, invoices, totals] = await Promise.all([
       db.job.findMany({
         where: { customerId: id, deletedAt: null },
@@ -173,13 +176,15 @@ export class CustomersService {
         },
       }),
       db.job.count({ where: { customerId: id, deletedAt: null } }),
-      db.invoice.findMany({
-        where: { customerId: id },
-        orderBy: { number: 'desc' },
-        take: HISTORY_LIMIT,
-        include: { location: { select: { name: true } }, job: { select: { number: true } } },
-      }),
-      db.invoice.aggregate({ where: open, _sum: { totalCents: true, amountPaidCents: true } }),
+      money
+        ? db.invoice.findMany({
+            where: { customerId: id },
+            orderBy: { number: 'desc' },
+            take: HISTORY_LIMIT,
+            include: { location: { select: { name: true } }, job: { select: { number: true } } },
+          })
+        : [],
+      money ? db.invoice.aggregate({ where: open, _sum: { totalCents: true, amountPaidCents: true } }) : { _sum: { totalCents: 0, amountPaidCents: 0 } },
     ]);
     const invoicedCents = totals._sum.totalCents ?? 0;
     const paidCents = totals._sum.amountPaidCents ?? 0;

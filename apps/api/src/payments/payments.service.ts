@@ -14,6 +14,7 @@ import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
+import { lockRows } from '../prisma/row-lock';
 import type { Tx } from '../prisma/types';
 import { QuickBooksOutbox } from '../quickbooks/quickbooks.queue';
 
@@ -27,18 +28,6 @@ type Row = Prisma.PaymentGetPayload<{ include: typeof include }>;
 type Allocation = { invoiceId: string; amountCents: number };
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
-
-/**
- * Lock rows for the rest of the transaction, in id order so two payments never deadlock.
- * Raw SQL on purpose: Prisma has no SELECT ... FOR UPDATE. Callers have already read these
- * rows through the scoped client, so this never reaches data the user cannot see.
- */
-async function lock(tx: Tx, table: 'invoices' | 'payments', ids: string[]): Promise<void> {
-  if (!ids.length) return;
-  const raw = tx as unknown as { $queryRaw: (q: Prisma.Sql) => Promise<unknown> };
-  const list = Prisma.join([...ids].sort());
-  await raw.$queryRaw(Prisma.sql`SELECT id FROM ${Prisma.raw(table)} WHERE id::text IN (${list}) ORDER BY id FOR UPDATE`);
-}
 
 /**
  * Payments, and how they are applied to invoices. An invoice's paid amount and status, and
@@ -133,7 +122,7 @@ export class PaymentsService {
     await this.prisma.db.$transaction(async (tx) => {
       const found = await tx.payment.findFirst({ where: { id }, select: { id: true } });
       if (!found) throw new NotFoundException('Payment not found');
-      await lock(tx, 'payments', [id]);
+      await lockRows(tx, 'payments', [id]);
       const payment = await tx.payment.findFirstOrThrow({ where: { id } });
       if (payment.voidedAt) throw new ConflictException('This payment is void');
       const left = payment.amountCents - (await this.allAllocations([id])).reduce((s, a) => s + a.amountCents, 0);
@@ -152,12 +141,13 @@ export class PaymentsService {
     await this.prisma.db.$transaction(async (tx) => {
       const found = await tx.payment.findFirst({ where: { id }, select: { id: true } });
       if (!found) throw new NotFoundException('Payment not found');
+      // Lock the payment first, so no credit can be applied while its invoices are read.
+      await lockRows(tx, 'payments', [id]);
       // Voiding changes every invoice it paid, so all of them must be visible here.
       const invoiceIds = [...new Set((await this.allAllocations([id])).map((a) => a.invoiceId))];
       const visible = await tx.invoice.count({ where: { id: { in: invoiceIds } } });
       if (visible !== invoiceIds.length) throw new ForbiddenException('This payment also paid invoices at a location you cannot see');
-      await lock(tx, 'payments', [id]);
-      await lock(tx, 'invoices', invoiceIds);
+      await lockRows(tx, 'invoices', invoiceIds);
       const before = await tx.payment.findFirstOrThrow({ where: { id }, include: { allocations: true } });
       if (before.voidedAt) throw new ConflictException('This payment is already void');
       await tx.payment.update({ where: { id }, data: { voidedAt: new Date(), voidedById: by, voidReason: input.reason } });
@@ -184,7 +174,7 @@ export class PaymentsService {
     const ids = list.map((a) => a.invoiceId);
     const visible = await tx.invoice.findMany({ where: { id: { in: ids } }, select: { id: true } });
     if (visible.length !== ids.length) throw new NotFoundException('Invoice not found');
-    await lock(tx, 'invoices', ids);
+    await lockRows(tx, 'invoices', ids);
     const invoices = await tx.invoice.findMany({ where: { id: { in: ids } } });
     for (const a of list) {
       const inv = invoices.find((i) => i.id === a.invoiceId)!;
@@ -198,7 +188,11 @@ export class PaymentsService {
       if (a.amountCents > owing) throw new BadRequestException(`Invoice #${inv.number} only has ${money(owing)} owing`);
     }
     for (const a of list) {
-      await tx.paymentAllocation.create({ data: { paymentId: payment.id, invoiceId: a.invoiceId, amountCents: a.amountCents } });
+      // Credit applied to an invoice this payment already part-paid adds to that allocation
+      // (one row per payment and invoice).
+      const existing = await tx.paymentAllocation.findFirst({ where: { paymentId: payment.id, invoiceId: a.invoiceId }, select: { id: true } });
+      if (existing) await tx.paymentAllocation.update({ where: { id: existing.id }, data: { amountCents: { increment: a.amountCents } } });
+      else await tx.paymentAllocation.create({ data: { paymentId: payment.id, invoiceId: a.invoiceId, amountCents: a.amountCents } });
       await this.changePaid(tx, a.invoiceId, a.amountCents, by, null);
     }
   }

@@ -13,6 +13,7 @@ import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { requireAuth } from '../context/request-context';
 import { PrismaService } from '../prisma/prisma.service';
+import { lockRows } from '../prisma/row-lock';
 import { QuickBooksOutbox } from '../quickbooks/quickbooks.queue';
 import { SequencesService } from '../sequences/sequences.service';
 
@@ -130,6 +131,8 @@ export class InvoicesService {
     let id: string;
     try {
       id = await this.prisma.db.$transaction(async (tx) => {
+        // Status changes and edits to this job wait until the invoice is made from its lines.
+        await lockRows(tx, 'jobs', [jobId]);
         const job = await tx.job.findFirst({
           where: { id: jobId, deletedAt: null },
           include: {
@@ -246,8 +249,12 @@ export class InvoicesService {
     const auth = requireAuth();
     const by = auth.actingUserId ?? auth.userId;
     await this.prisma.db.$transaction(async (tx) => {
-      const before = await tx.invoice.findFirst({ where: { id }, include: { job: { select: { status: true } } } });
-      if (!before) throw new NotFoundException('Invoice not found');
+      const found = await tx.invoice.findFirst({ where: { id }, select: { jobId: true } });
+      if (!found) throw new NotFoundException('Invoice not found');
+      // A payment arriving at the same moment waits, so it is either counted here or refused.
+      await lockRows(tx, 'invoices', [id]);
+      await lockRows(tx, 'jobs', [found.jobId]);
+      const before = await tx.invoice.findFirstOrThrow({ where: { id }, include: { job: { select: { status: true } } } });
       if (before.status === 'VOID') throw new ConflictException('This invoice is already void');
       if (before.amountPaidCents > 0) throw new ConflictException('This invoice has payments on it. Void or move the payments first.');
       const row = await tx.invoice.update({
@@ -346,8 +353,9 @@ export class InvoicesService {
       createdBy: who(i.createdById),
       createdAt: i.createdAt.toISOString(),
       canVoid: auth.permissions.has('invoices.write') && i.status !== 'VOID' && i.amountPaidCents === 0,
-      // A payment received at a location this user cannot see is left out of the list.
-      payments: i.allocations.filter((a) => a.payment).map((a) => ({
+      // Every payment on this invoice, including one the owner took at another location: it is
+      // what paid this invoice, so whoever can see the invoice sees how it was paid.
+      payments: i.allocations.map((a) => ({
         paymentId: a.payment.id,
         method: a.payment.method,
         reference: a.payment.reference,

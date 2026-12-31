@@ -132,7 +132,10 @@ export default function CustomerPage() {
             {canWrite && (
               <Button
                 variant={c.deletedAt ? 'secondary' : 'ghost'}
-                onClick={() => toggle.mutate(!!c.deletedAt)}
+                onClick={() =>
+                  (c.deletedAt || confirm(`Delete ${c.displayName}? Their jobs and invoices stay, and you can restore them later.`)) &&
+                  toggle.mutate(!!c.deletedAt)
+                }
                 disabled={toggle.isPending}
               >
                 {c.deletedAt ? 'Restore' : 'Delete'}
@@ -209,7 +212,7 @@ export default function CustomerPage() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Remove ${vehicleLabel(v)}`}
-                        onClick={() => removeVehicle.mutate(v)}
+                        onClick={() => confirm(`Remove the ${vehicleLabel(v)}? Past jobs keep it.`) && removeVehicle.mutate(v)}
                         disabled={removeVehicle.isPending}
                       >
                         <Trash2 />
@@ -247,9 +250,13 @@ export default function CustomerPage() {
             </CardHeader>
             <CardBody className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="Jobs" value={h ? String(h.jobCount) : '–'} />
-              <Stat label="Invoiced" value={h ? formatCents(h.invoicedCents) : '–'} />
-              <Stat label="Paid" value={h ? formatCents(h.paidCents) : '–'} />
-              <Stat label="Balance owing" value={h ? formatCents(h.balanceCents) : '–'} strong />
+              {canSeeMoney && (
+                <>
+                  <Stat label="Invoiced" value={h ? formatCents(h.invoicedCents) : '–'} />
+                  <Stat label="Paid" value={h ? formatCents(h.paidCents) : '–'} />
+                  <Stat label="Balance owing" value={h ? formatCents(h.balanceCents) : '–'} strong />
+                </>
+              )}
               {credit > 0 && <Stat label="Credit on account" value={formatCents(credit)} />}
             </CardBody>
           </Card>
@@ -285,6 +292,7 @@ export default function CustomerPage() {
               ))}
               {h && h.jobs.length === 0 && <li className="px-5 py-4 text-muted">No jobs at {scope}.</li>}
               {history.isPending && <li className="px-5 py-4 text-muted">Loading…</li>}
+              {history.isError && <li className="px-5 py-4 text-danger">{errorMessage(history.error)}</li>}
               {h && h.jobCount > h.jobs.length && (
                 <li className="px-5 py-3 text-muted">
                   Showing the latest {h.jobs.length} of {h.jobCount}.
@@ -293,6 +301,7 @@ export default function CustomerPage() {
             </ul>
           </Card>
 
+          {canSeeMoney && (
           <Card>
             <CardHeader>
               <CardTitle>Invoices</CardTitle>
@@ -321,9 +330,9 @@ export default function CustomerPage() {
                 </li>
               ))}
               {h && h.invoices.length === 0 && <li className="px-5 py-4 text-muted">No invoices at {scope}.</li>}
-              {history.isError && <li className="px-5 py-4 text-danger">{errorMessage(history.error)}</li>}
             </ul>
           </Card>
+          )}
 
           {canSeeMoney && (
             <Card>

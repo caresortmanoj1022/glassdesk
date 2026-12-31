@@ -80,6 +80,8 @@ export class AuthController {
   }
 
   @DeviceOnly()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: env().LOGIN_RATE_LIMIT, ttl: 60_000 } })
   @Post('device/unlock')
   @HttpCode(200)
   async unlock(@Body(new ZodValidationPipe(deviceUnlockSchema)) body: DeviceUnlockInput): Promise<{ ok: true }> {

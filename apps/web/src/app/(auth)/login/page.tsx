@@ -10,8 +10,10 @@ import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 
+/** Only a page of this app: browsers read "//x" and "/\x" as another website. */
 function safeNext(next: string | null): string {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login') ? next : '/dashboard';
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\') || next.startsWith('/login')) return '/dashboard';
+  return next;
 }
 
 function LoginForm() {

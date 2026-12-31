@@ -14,7 +14,7 @@ import {
   type UserDto,
   type UserUpdateInput,
 } from '@glassdesk/shared';
-import type { User } from '@prisma/client';
+import { Prisma, type User } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { hashSecret } from '../auth/password';
 import { SessionService } from '../auth/session.service';
@@ -159,7 +159,7 @@ export class UsersService {
       }
       if (input.email && input.email !== before.email) await this.assertEmailFree(tx, input.email, id);
       const newRole = input.role ?? before.role;
-      if (newRole === 'SHARED_DEVICE' && before.locations.length !== 1) {
+      if (newRole === 'SHARED_DEVICE' && (await this.membershipCount(tx, id)) !== 1) {
         throw new BadRequestException('A shared device belongs to exactly one location');
       }
       const user = await tx.user.update({
@@ -172,6 +172,18 @@ export class UsersService {
     });
     if (result.revoke) await this.sessions.revokeAllForUser(id);
     return toUserDto(result.user);
+  }
+
+  /**
+   * Every location membership of a user as this transaction has them, including ones at
+   * locations the caller cannot see. Raw SQL on the transaction on purpose: the scoped client
+   * hides other locations, and `prisma.system` runs outside the transaction and would miss the
+   * memberships just added or removed in it.
+   */
+  private async membershipCount(tx: Tx, userId: string): Promise<number> {
+    const raw = tx as unknown as { $queryRaw: <T>(q: Prisma.Sql) => Promise<T> };
+    const [row] = await raw.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM user_locations WHERE user_id = ${userId}::uuid`);
+    return row?.n ?? 0;
   }
 
   /** Replaces memberships the caller can see; memberships at other locations are left alone. */
@@ -188,9 +200,7 @@ export class UsersService {
       if (toAdd.length) {
         await tx.userLocation.createMany({ data: toAdd.map((locationId) => ({ userId: id, locationId })) });
       }
-      // System client: count memberships the caller cannot see too.
-      const total = await this.prisma.system.userLocation.count({ where: { userId: id } });
-      if (before.role === 'SHARED_DEVICE' && total !== 1) {
+      if (before.role === 'SHARED_DEVICE' && (await this.membershipCount(tx, id)) !== 1) {
         throw new BadRequestException('A shared device belongs to exactly one location');
       }
       const user = await this.findOrThrow(tx, id);

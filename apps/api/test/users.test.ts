@@ -51,6 +51,18 @@ describe('users and locations administration', () => {
     expect((await owner.patch(`/users/${fx.owner}`, { role: 'MANAGER' })).status).toBe(400);
   });
 
+  it('keeps a shared device at exactly one location', async () => {
+    const owner = await loginAs(app, EMAILS.owner);
+    expect((await owner.put(`/users/${fx.deviceA}/locations`, { locationIds: [fx.locA, fx.locB] })).status).toBe(400);
+    expect((await owner.put(`/users/${fx.deviceA}/locations`, { locationIds: [] })).status).toBe(400);
+    expect((await owner.put(`/users/${fx.deviceA}/locations`, { locationIds: [fx.locB] })).status).toBe(200);
+
+    // A manager who sees only one of a technician's two locations cannot make them a shared device.
+    expect((await owner.put(`/users/${fx.techA}/locations`, { locationIds: [fx.locA, fx.locB] })).status).toBe(200);
+    const manager = await loginAs(app, EMAILS.managerA);
+    expect((await manager.patch(`/users/${fx.techA}`, { role: 'SHARED_DEVICE' })).status).toBe(400);
+  });
+
   it('reset password signs the user out everywhere', async () => {
     const owner = await loginAs(app, EMAILS.owner);
     const tech = await loginAs(app, EMAILS.techA);

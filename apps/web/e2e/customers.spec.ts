@@ -57,6 +57,7 @@ test('add a customer and a vehicle, see them on the customer page, then delete',
   await page.getByLabel('Search customers').fill(last);
   await expect(page.getByTestId('customer-row')).toHaveCount(1);
   await page.getByTestId('customer-row').click();
+  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText('Deleted', { exact: true })).toBeVisible();
 });

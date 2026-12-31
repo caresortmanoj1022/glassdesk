@@ -70,6 +70,12 @@ describe('shared device', () => {
     expect((await loginAs(app, EMAILS.techA)).cookie).toBeDefined();
   });
 
+  it('locks the PIN when 5 wrong PINs arrive at once', async () => {
+    const d = await loginAs(app, EMAILS.deviceA);
+    await Promise.all(Array.from({ length: 5 }, () => d.post('/auth/device/unlock', { userId: fx.techA, pin: '0000' })));
+    expect((await d.post('/auth/device/unlock', { userId: fx.techA, pin: PIN })).status).toBe(423);
+  });
+
   it('auto-locks after 15 minutes idle', async () => {
     const d = await loginAs(app, EMAILS.deviceA);
     await d.post('/auth/device/unlock', { userId: fx.techA, pin: PIN });

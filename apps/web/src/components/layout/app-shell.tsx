@@ -14,6 +14,7 @@ import { DeviceLock } from './device-lock';
 import { GlobalSearch } from './global-search';
 import { LocationSwitcher } from './location-switcher';
 import { NAV_ITEMS, type NavItem } from './nav';
+import { useIdleLock } from './use-idle-lock';
 import { UserMenu } from './user-menu';
 
 /** The client's logo; the product name stays as accessible text. */
@@ -160,6 +161,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => setDrawer(false), [pathname]);
+  const unlocked = me.data?.user.role === 'SHARED_DEVICE' && !!me.data.actingUser;
+  useIdleLock(unlocked, lock.mutate);
 
   if (me.isPending) {
     return <div className="flex min-h-dvh items-center justify-center text-muted">Loading…</div>;

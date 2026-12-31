@@ -174,6 +174,12 @@ describe('customer history is location-scoped', () => {
     expect(b.jobs.map((j: { id: string }) => j.id)).toEqual([fx.jobB]);
   });
 
+  it('shows a technician the jobs but not the invoices or balance', async () => {
+    const t = (await (await loginAs(app, EMAILS.techA)).get(`/customers/${fx.customer}/history`)).body;
+    expect(t.jobs.map((j: { id: string }) => j.id)).toEqual([fx.jobA]);
+    expect(t).toMatchObject({ invoices: [], invoicedCents: 0, paidCents: 0, balanceCents: 0 });
+  });
+
   it('leaves void invoices out of the balance', async () => {
     await prisma.system.invoice.update({ where: { id: fx.invoiceA }, data: { status: 'VOID', voidedAt: new Date() } });
     await prisma.system.invoice.update({ where: { id: fx.invoiceB }, data: { status: 'PAID', amountPaidCents: 10500 } });

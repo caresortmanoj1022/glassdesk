@@ -119,12 +119,12 @@ export function EventDialog({
                   <h3 className="mb-2 font-semibold">Customer</h3>
                   <p className="font-medium">{e.customerName}</p>
                   {e.customerPhone && (
-                    <a href={`tel:${e.customerPhone}`} className="mt-1 flex min-h-9 items-center gap-2 text-primary">
+                    <a href={`tel:${e.customerPhone}`} className="mt-1 flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 text-primary">
                       <Phone className="size-4" /> {e.customerPhone}
                     </a>
                   )}
                   {e.customerEmail && (
-                    <a href={`mailto:${e.customerEmail}`} className="flex min-h-9 items-center gap-2 break-all text-primary">
+                    <a href={`mailto:${e.customerEmail}`} className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 break-all text-primary">
                       <Mail className="size-4" /> {e.customerEmail}
                     </a>
                   )}

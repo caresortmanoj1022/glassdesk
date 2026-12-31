@@ -28,7 +28,7 @@ function NewJob() {
         <ArrowLeft className="size-4" /> Jobs
       </Link>
       <PageHeader title="New job" description="Pick the customer, add the work from the price list, and book a time if you have one." />
-      <JobEditor draft={draft} onSaved={(job) => router.replace(`/jobs/${job.id}`)} onCancel={() => router.back()} />
+      <JobEditor draft={draft} onSaved={(job) => router.replace(`/jobs/${job.id}`)} onCancel={() => (window.history.length > 1 ? router.back() : router.push('/jobs'))} />
     </>
   );
 }

@@ -14,7 +14,7 @@ const buttonVariants = cva(
         danger: 'bg-danger text-white hover:opacity-90',
       },
       // 44px minimum touch target by default.
-      size: { md: 'h-11 px-4', sm: 'h-9 px-3', lg: 'h-14 px-6 text-base', icon: 'size-11' },
+      size: { md: 'h-11 px-4', sm: 'h-9 px-3 pointer-coarse:h-11', lg: 'h-14 px-6 text-base', icon: 'size-11' },
     },
     defaultVariants: { variant: 'primary', size: 'md' },
   },
