@@ -25,6 +25,11 @@ const include = {
 } satisfies Prisma.PaymentInclude;
 type Row = Prisma.PaymentGetPayload<{ include: typeof include }>;
 
+/** Newest first. The id breaks ties so paging by position never skips or repeats a payment. */
+const LIST_ORDER = [{ receivedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }] satisfies Prisma.PaymentOrderByWithRelationInput[];
+/** How many payments `withCredit` reads at a time while looking for ones with credit. */
+const CREDIT_SCAN_BATCH = 200;
+
 type Allocation = { invoiceId: string; amountCents: number };
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
@@ -70,16 +75,52 @@ export class PaymentsService {
   }
 
   async list(q: PaymentListQuery): Promise<Paginated<PaymentDto>> {
+    if (q.withCredit) return this.listWithCredit(q);
     const rows = await this.prisma.db.payment.findMany({
-      where: { ...(q.customerId ? { customerId: q.customerId } : {}), ...(q.withCredit ? { voidedAt: null } : {}) },
+      where: q.customerId ? { customerId: q.customerId } : {},
       include,
-      orderBy: [{ receivedAt: 'desc' }, { createdAt: 'desc' }],
+      orderBy: LIST_ORDER,
       skip: q.cursor,
       take: PAYMENT_PAGE_SIZE + 1,
     });
-    let items = await this.toDtos(rows.slice(0, PAYMENT_PAGE_SIZE));
-    if (q.withCredit) items = items.filter((p) => p.unappliedCents > 0);
+    const items = await this.toDtos(rows.slice(0, PAYMENT_PAGE_SIZE));
     return { items, nextCursor: rows.length > PAYMENT_PAGE_SIZE ? String(q.cursor + PAYMENT_PAGE_SIZE) : null };
+  }
+
+  /**
+   * Payments with money not yet applied. Credit depends on allocations, which the database can't
+   * compare with the amount in a filter, so this reads the payments in batches and pages over the
+   * ones with credit: every page is full until the last. The cursor is the position, among the
+   * customer's unvoided payments, to carry on reading from.
+   */
+  private async listWithCredit(q: PaymentListQuery): Promise<Paginated<PaymentDto>> {
+    const where = { ...(q.customerId ? { customerId: q.customerId } : {}), voidedAt: null };
+    const found: string[] = [];
+    let offset = q.cursor;
+    let next: number | null = null;
+    for (;;) {
+      const batch = await this.prisma.db.payment.findMany({
+        where,
+        orderBy: LIST_ORDER,
+        skip: offset,
+        take: CREDIT_SCAN_BATCH,
+        select: { id: true, amountCents: true },
+      });
+      const allocations = await this.allAllocations(batch.map((p) => p.id));
+      for (const [i, p] of batch.entries()) {
+        const applied = allocations.filter((a) => a.paymentId === p.id).reduce((s, a) => s + a.amountCents, 0);
+        if (p.amountCents - applied <= 0) continue;
+        if (found.length === PAYMENT_PAGE_SIZE) {
+          next = offset + i;
+          break;
+        }
+        found.push(p.id);
+      }
+      if (next !== null || batch.length < CREDIT_SCAN_BATCH) break;
+      offset += CREDIT_SCAN_BATCH;
+    }
+    const rows = found.length ? await this.prisma.db.payment.findMany({ where: { id: { in: found } }, include, orderBy: LIST_ORDER }) : [];
+    return { items: await this.toDtos(rows), nextCursor: next === null ? null : String(next) };
   }
 
   async get(id: string): Promise<PaymentDto> {

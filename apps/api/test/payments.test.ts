@@ -95,6 +95,42 @@ describe('recording payments', () => {
     expect((await c.post(`/payments/${res.body.id}/apply`, { allocations: [{ invoiceId: later, amountCents: 100 }] })).status).toBe(400);
   });
 
+  it('pages the payments with credit by the ones that have it, so no page comes back short', async () => {
+    const elsewhere = await invoice(1_000_000, fx.locB);
+    const here = await invoice(1_000_000);
+    // 260 payments, newest first by index. Every fourth one still has credit; the rest are used
+    // up, some on an invoice at a location the manager can't see. One voided payment never shows.
+    const ids = Array.from({ length: 260 }, () => crypto.randomUUID());
+    await prisma.system.payment.createMany({
+      data: ids.map((id, i) => ({
+        id,
+        locationId: fx.locA,
+        customerId: fx.customer,
+        method: 'CHEQUE' as const,
+        amountCents: 1000,
+        receivedAt: new Date(Date.UTC(2026, 11, 1) - i * 60_000),
+        recordedById: fx.owner,
+        ...(i === 1 ? { voidedAt: new Date(), voidedById: fx.owner, voidReason: 'Test' } : {}),
+      })),
+    });
+    await prisma.system.paymentAllocation.createMany({
+      data: ids.flatMap((id, i) =>
+        i % 4 === 0 || i === 1 ? [] : [{ paymentId: id, invoiceId: i % 2 ? elsewhere : here, amountCents: 1000 }],
+      ),
+    });
+    const withCredit = ids.filter((_, i) => i % 4 === 0);
+
+    const c = await loginAs(app, EMAILS.managerA);
+    const first = await c.get(`/payments?customerId=${fx.customer}&withCredit=true`);
+    expect(first.body.items).toHaveLength(50);
+    expect(first.body.nextCursor).not.toBeNull();
+    const second = await c.get(`/payments?customerId=${fx.customer}&withCredit=true&cursor=${first.body.nextCursor}`);
+    expect(second.body.nextCursor).toBeNull();
+    const seen = [...first.body.items, ...second.body.items];
+    expect(seen.map((p: { id: string }) => p.id)).toEqual(withCredit);
+    expect(seen.every((p: { unappliedCents: number }) => p.unappliedCents === 1000)).toBe(true);
+  });
+
   it('applies credit to an invoice the same payment already part-paid', async () => {
     const c = await loginAs(app, EMAILS.managerA);
     const res = await c.post('/payments', pay([{ invoiceId: fx.invoiceA, amountCents: 4000 }], 10500));
