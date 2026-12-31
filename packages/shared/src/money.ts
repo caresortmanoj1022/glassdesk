@@ -29,6 +29,13 @@ export function quantityToMilli(quantity: string | number): number {
   return m[1] ? -v : v;
 }
 
+/** A stored quantity for display: "10.000" -> "10", "1.500" -> "1.5", "10" stays "10". */
+export function formatQuantity(quantity: string): string {
+  const s = quantity.trim();
+  if (!s.includes('.')) return s || '0';
+  return s.replace(/0+$/, '').replace(/\.$/, '') || '0';
+}
+
 /** "$1,234.5" | "1234.50" -> 123450. Throws on more than 2 decimals or garbage. */
 export function parseDollarsToCents(input: string): number {
   const s = input.trim().replace(/[$,\s]/g, '');

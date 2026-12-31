@@ -1,8 +1,9 @@
 'use client';
 
-import { formatCents, JOB_STATUS_LABELS, PHOTO_MAX_BYTES, PHOTO_MAX_PER_JOB, type InvoiceDto, type JobDto, type JobStatus } from '@glassdesk/shared';
+import { formatCents, formatQuantity, JOB_STATUS_LABELS, PHOTO_MAX_BYTES, PHOTO_MAX_PER_JOB, type InvoiceDto, type JobDto, type JobStatus } from '@glassdesk/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
-import { ArrowLeft, Camera, ReceiptText, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, Truck, User } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Camera, ReceiptText, CalendarClock, CarFront, KeyRound, Mail, Pencil, Phone, RotateCcw, Trash2, Truck, User } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
@@ -12,13 +13,14 @@ import { day } from '@/components/purchasing/use-purchasing';
 import { qty } from '@/components/stock/use-stock';
 import { JobStatusBadge } from '@/components/jobs/status-badge';
 import { useInvoiceMutation } from '@/components/invoices/use-invoices';
-import { useJob, useJobMutation } from '@/components/jobs/use-jobs';
+import { jobKeys, useJob, useJobMutation } from '@/components/jobs/use-jobs';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, CardBody, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Field } from '@/components/ui/input';
+import { Field, Select } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/queries';
+import { formatDateTime } from '@/lib/utils';
 import { DATE, DATE_TIME, WEEKDAY_DATE_TIME } from '@/lib/dates';
 
 /** Button wording for each move, from the person's point of view. */
@@ -46,6 +48,7 @@ function NotesCard({ job }: { job: JobDto }) {
   const me = useMe().data;
   const myId = me?.actingUser?.id ?? me?.user.id;
   const canWrite = !!me?.permissions.includes('jobs.write') && !job.deletedAt;
+  const zone = me?.locations.find((l) => l.id === job.locationId)?.timezone;
   return (
     <Card>
       <CardHeader>
@@ -76,17 +79,24 @@ function NotesCard({ job }: { job: JobDto }) {
             </Button>
           </form>
         )}
+        {remove.isError && <Alert>{errorMessage(remove.error)}</Alert>}
         {job.notes.length === 0 && <p className="text-sm text-muted">No notes yet.</p>}
         {job.notes.map((n) => (
           <div key={n.id} className="flex items-start gap-2 border-t border-border pt-3" data-testid="job-note">
             <div className="min-w-0 flex-1">
               <p className="text-sm whitespace-pre-line">{n.body}</p>
               <p className="mt-1 text-xs text-muted">
-                {n.author?.name ?? 'Someone'} · {DateTime.fromISO(n.createdAt).toFormat(DATE_TIME)}
+                {n.author?.name ?? 'Someone'} · {formatDateTime(n.createdAt, zone)}
               </p>
             </div>
             {canWrite && n.author?.id === myId && (
-              <Button variant="ghost" size="icon" aria-label="Delete note" onClick={() => remove.mutate(n.id)}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete note"
+                disabled={remove.isPending}
+                onClick={() => confirm('Delete this note? It can be restored from Deleted items.') && remove.mutate(n.id)}
+              >
                 <Trash2 />
               </Button>
             )}
@@ -113,6 +123,8 @@ function PhotosCard({ job }: { job: JobDto }) {
   const remove = useJobMutation((photoId: string) => api.delete(`/jobs/${job.id}/photos/${photoId}`));
   const me = useMe().data;
   const canWrite = !!me?.permissions.includes('jobs.write') && !job.deletedAt;
+  const zone = me?.locations.find((l) => l.id === job.locationId)?.timezone;
+  const qc = useQueryClient();
   const full = job.photos.length >= PHOTO_MAX_PER_JOB;
 
   function pick(list: FileList | null) {
@@ -123,7 +135,14 @@ function PhotosCard({ job }: { job: JobDto }) {
     const big = files.find((f) => f.size > PHOTO_MAX_BYTES);
     if (big) return setError(`${big.name} is larger than ${PHOTO_MAX_BYTES / 1024 / 1024} MB.`);
     if (job.photos.length + files.length > PHOTO_MAX_PER_JOB) return setError(`A job can hold up to ${PHOTO_MAX_PER_JOB} photos.`);
-    upload.mutate(files, { onSuccess: () => setCaption(''), onError: (e) => setError(errorMessage(e)) });
+    upload.mutate(files, {
+      onSuccess: () => setCaption(''),
+      onError: (e) => {
+        setError(errorMessage(e));
+        // Photos uploaded before the one that failed are saved; show them.
+        void qc.invalidateQueries({ queryKey: jobKeys.all });
+      },
+    });
   }
 
   return (
@@ -176,14 +195,21 @@ function PhotosCard({ job }: { job: JobDto }) {
           </div>
         )}
       </CardBody>
-      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
+      <Dialog
+        open={!!open}
+        onOpenChange={(o) => {
+          if (!o) setOpen(null);
+          remove.reset();
+        }}
+      >
         <DialogContent title={open?.caption ?? 'Photo'}>
           {open && (
             <div className="flex flex-col gap-3">
               <img src={open.url} alt={open.caption ?? open.fileName} className="max-h-[70vh] w-full rounded-lg object-contain" />
               <p className="text-xs text-muted">
-                {open.uploadedBy?.name ?? 'Someone'} · {DateTime.fromISO(open.createdAt).toFormat(DATE_TIME)}
+                {open.uploadedBy?.name ?? 'Someone'} · {formatDateTime(open.createdAt, zone)}
               </p>
+              {remove.isError && <Alert>{errorMessage(remove.error)}</Alert>}
               {canWrite && (
                 <Button
                   variant="secondary"
@@ -274,6 +300,7 @@ export default function JobPage() {
   const remove = useJobMutation(() => api.delete(`/jobs/${id}`));
   const restore = useJobMutation(() => api.post(`/jobs/${id}/restore`));
   const invoice = useInvoiceMutation(() => api.post<InvoiceDto>(`/jobs/${id}/invoice`, {}));
+  const [moving, setMoving] = useState(false);
 
   if (job.isPending) return <p className="text-muted">Loading…</p>;
   if (job.isError) return <Alert>{errorMessage(job.error)}</Alert>;
@@ -346,6 +373,11 @@ export default function JobPage() {
             <Trash2 /> Delete
           </Button>
         )}
+        {!j.deletedAt && me?.permissions.includes('jobs.move') && me.locations.length > 1 && (
+          <Button variant="ghost" onClick={() => setMoving(true)}>
+            <ArrowRightLeft /> Move to another shop
+          </Button>
+        )}
         {j.deletedAt && me?.permissions.includes('jobs.write') && (
           <Button variant="secondary" onClick={() => restore.mutate(undefined)}>
             <RotateCcw /> Restore
@@ -374,7 +406,7 @@ export default function JobPage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{l.description}</p>
                     <p className="text-sm text-muted">
-                      {[l.code, `${l.quantity.replace(/\.?0+$/, '')} × ${formatCents(l.unitPriceCents)}`, l.taxable ? `${l.taxCode ?? 'Tax'} ${l.taxRateBps / 100}%` : 'No GST']
+                      {[l.code, `${formatQuantity(l.quantity)} × ${formatCents(l.unitPriceCents)}`, l.taxable ? `${l.taxCode ?? 'Tax'} ${l.taxRateBps / 100}%` : 'No GST']
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
@@ -408,16 +440,16 @@ export default function JobPage() {
               <CardTitle>Customer</CardTitle>
             </CardHeader>
             <CardBody className="flex flex-col gap-2 text-sm">
-              <Link href={`/customers/${j.customerId}`} className="flex min-h-9 items-center gap-2 font-medium text-primary">
+              <Link href={`/customers/${j.customerId}`} className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 font-medium text-primary">
                 <User className="size-4" /> {j.customerName}
               </Link>
               {j.customerPhone && (
-                <a href={`tel:${j.customerPhone}`} className="flex min-h-9 items-center gap-2 text-primary">
+                <a href={`tel:${j.customerPhone}`} className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 text-primary">
                   <Phone className="size-4" /> {j.customerPhone}
                 </a>
               )}
               {j.customerEmail && (
-                <a href={`mailto:${j.customerEmail}`} className="flex min-h-9 items-center gap-2 break-all text-primary">
+                <a href={`mailto:${j.customerEmail}`} className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 break-all text-primary">
                   <Mail className="size-4" /> {j.customerEmail}
                 </a>
               )}
@@ -525,6 +557,7 @@ export default function JobPage() {
                   className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-base sm:text-sm"
                 />
               </Field>
+              {status.isError && <Alert>{errorMessage(status.error)}</Alert>}
               <Button type="submit" variant="danger" disabled={!reason.trim() || status.isPending}>
                 Cancel job
               </Button>
@@ -532,7 +565,63 @@ export default function JobPage() {
           </DialogContent>
         )}
       </Dialog>
+
+      <Dialog open={moving} onOpenChange={setMoving}>
+        {moving && me && <MoveJobDialog job={j} onDone={() => setMoving(false)} />}
+      </Dialog>
     </>
+  );
+}
+
+/** Owner only: move the job (with its open invoice and the payments made only for it) to another shop. */
+function MoveJobDialog({ job, onDone }: { job: JobDto; onDone: () => void }) {
+  const me = useMe().data!;
+  const others = me.locations.filter((l) => l.id !== job.locationId);
+  const from = me.locations.find((l) => l.id === job.locationId)?.name ?? 'this shop';
+  const [to, setTo] = useState(others.length === 1 ? others[0]!.id : '');
+  const [why, setWhy] = useState('');
+  const move = useJobMutation((body: { locationId: string; reason: string }) => api.post<JobDto>(`/jobs/${job.id}/move`, body));
+  return (
+    <DialogContent title={`Move job #${job.number} to another shop?`} description={`It's at ${from} now.`}>
+      {me.activeLocationId ? (
+        <p className="text-sm">To move a job between shops, switch to “All locations” at the top of the screen first.</p>
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            move.mutate({ locationId: to, reason: why }, { onSuccess: onDone });
+          }}
+        >
+          <Field label="Move to" htmlFor="move-to">
+            <Select id="move-to" value={to} onChange={(e) => setTo(e.target.value)}>
+              {others.length > 1 && <option value="">Choose a shop</option>}
+              {others.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Reason" htmlFor="move-reason">
+            <textarea
+              id="move-reason"
+              rows={2}
+              value={why}
+              onChange={(e) => setWhy(e.target.value)}
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-base sm:text-sm"
+            />
+          </Field>
+          <p className="text-sm text-muted">
+            Its open invoice moves too, with any payment made only for it. The person assigned is kept only if they work at the new shop.
+          </p>
+          {move.isError && <Alert>{errorMessage(move.error)}</Alert>}
+          <Button type="submit" disabled={!to || !why.trim() || move.isPending}>
+            <ArrowRightLeft /> Move job
+          </Button>
+        </form>
+      )}
+    </DialogContent>
   );
 }
 

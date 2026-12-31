@@ -81,6 +81,17 @@ describe('creating jobs', () => {
     expect((await c.post('/jobs', { customerId: fx.customer })).body.number).toBe(3);
   });
 
+  it('refuses a line or a job too large to add up, with a message instead of a crash', async () => {
+    const c = await loginAs(app, EMAILS.managerA);
+    const line = (quantity: number) => ({ kind: 'SERVICE', description: 'Fleet work', quantity, unitPriceCents: 100_000_000 });
+    const huge = await c.post('/jobs', { customerId: fx.customer, lines: [line(1_000_000)] });
+    expect(huge.status).toBe(400);
+    expect(huge.body.message).toMatch(/Line 1: the amount is more than/);
+    const many = await c.post('/jobs', { customerId: fx.customer, lines: Array.from({ length: 11 }, () => line(1)) });
+    expect(many.status).toBe(400);
+    expect(many.body.message).toMatch(/job total is more than/);
+  });
+
   it('owner viewing all locations must choose one; nobody can create at a location they do not work at', async () => {
     const owner = await loginAs(app, EMAILS.owner);
     expect((await owner.post('/jobs', { customerId: fx.customer })).status).toBe(400);

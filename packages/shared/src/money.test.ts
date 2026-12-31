@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { divRound, formatCents, parseDollarsToCents, quantityToMilli } from './money';
+import { divRound, formatCents, formatQuantity, parseDollarsToCents, quantityToMilli } from './money';
 import { calculateLine, sumLines } from './tax';
 
 describe('money', () => {
+  it('shows stored quantities without trailing zeros, keeping whole tens', () => {
+    expect(formatQuantity('10')).toBe('10');
+    expect(formatQuantity('100')).toBe('100');
+    expect(formatQuantity('10.000')).toBe('10');
+    expect(formatQuantity('1.500')).toBe('1.5');
+    expect(formatQuantity('0.250')).toBe('0.25');
+    expect(formatQuantity('0')).toBe('0');
+    expect(formatQuantity('0.000')).toBe('0');
+  });
+
   it('rounds half away from zero', () => {
     expect(divRound(5, 10)).toBe(1);
     expect(divRound(4, 10)).toBe(0);

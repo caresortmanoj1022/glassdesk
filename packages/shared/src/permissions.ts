@@ -18,6 +18,8 @@ export const PERMISSIONS = [
   'catalog.manage',
   'jobs.read',
   'jobs.write',
+  /** Move a job, with its open invoice and the payments made only for it, to another shop. Owner only. */
+  'jobs.move',
   'invoices.read',
   'invoices.write',
   'payments.write',

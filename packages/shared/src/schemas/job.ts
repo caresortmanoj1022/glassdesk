@@ -7,6 +7,8 @@ import type { JobPartOnOrderDto } from './purchasing';
 
 export const JOB_PAGE_SIZE = 50;
 export const JOB_MAX_LINES = 100;
+/** The most one job (or one of its lines) can add up to: $10,000,000, well inside the database's whole-cents column. */
+export const JOB_MAX_TOTAL_CENTS = 1_000_000_000;
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   QUOTE: 'Quote',
@@ -127,6 +129,13 @@ export const jobStatusChangeSchema = z
   })
   .refine((s) => s.to !== 'CANCELLED' || !!s.reason, { message: 'Say why the job is cancelled', path: ['reason'] });
 export type JobStatusChangeInput = z.infer<typeof jobStatusChangeSchema>;
+
+/** Moving a job to another shop (owner only). */
+export const jobMoveSchema = z.object({
+  locationId: uuid,
+  reason: z.string().trim().min(1, 'Say why the job is moving').max(500),
+});
+export type JobMoveInput = z.infer<typeof jobMoveSchema>;
 
 export const jobNoteCreateSchema = z.object({ body: z.string().trim().min(1, 'Write a note').max(4000) });
 export type JobNoteCreateInput = z.infer<typeof jobNoteCreateSchema>;

@@ -87,6 +87,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   restore: 'Restored',
   status: 'Status changed',
   reschedule: 'Rescheduled',
+  move: 'Moved to another shop',
   stock: 'Parts used from stock',
   void: 'Voided',
   payment: 'Payment recorded',

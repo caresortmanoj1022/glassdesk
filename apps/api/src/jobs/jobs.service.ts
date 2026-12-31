@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   DELETABLE_JOB_STATUSES,
   EDITABLE_JOB_STATUSES,
+  JOB_MAX_TOTAL_CENTS,
   JOB_PAGE_SIZE,
   JOB_STATUS_LABELS,
   JOB_TRANSITIONS,
@@ -9,12 +10,15 @@ import {
   type JobPhotoDto,
   PIN_ROLES,
   calculateLine,
+  formatCents,
   priceForTier,
+  quantityToMilli,
   sumLines,
   type JobCreateInput,
   type JobDto,
   type JobLineInput,
   type JobListQuery,
+  type JobMoveInput,
   type JobNoteDto,
   type JobStatus,
   type JobStatusChangeInput,
@@ -29,6 +33,7 @@ import { assertWithinOpeningHours } from '../locations/opening-hours';
 import { PrismaService } from '../prisma/prisma.service';
 import { PurchaseOrdersService } from '../purchasing/purchase-orders.service';
 import { StockService } from '../stock/stock.service';
+import { lockRows } from '../prisma/row-lock';
 import type { Tx } from '../prisma/types';
 import { randomUUID } from 'node:crypto';
 import { SequencesService } from '../sequences/sequences.service';
@@ -145,6 +150,12 @@ interface PricingContext {
  * Quotes and jobs. Location filtering comes from the scoped client (`prisma.db`);
  * nothing here filters by location by hand.
  */
+/** Refuses a job whose total would not fit (and would be a typing mistake anyway). */
+function withinLimit<T extends { totalCents: number }>(totals: T): T {
+  if (totals.totalCents > JOB_MAX_TOTAL_CENTS) throw new BadRequestException(`The job total is more than ${formatCents(JOB_MAX_TOTAL_CENTS)}`);
+  return totals;
+}
+
 @Injectable()
 export class JobsService {
   constructor(
@@ -201,7 +212,7 @@ export class JobsService {
       await assertWithinOpeningHours(tx, locationId, input.scheduledStart ?? null, input.scheduledEnd ?? null);
       const pricing = await this.pricing(tx, locationId, input.priceTierId ?? customer.priceTierId, customer.taxExempt);
       const lines = await this.buildLines(tx, input.lines ?? [], pricing);
-      const totals = sumLines(lines);
+      const totals = withinLimit(sumLines(lines));
       const status: JobStatus = input.status ?? 'QUOTE';
       const number = await this.sequences.next(tx, 'job');
       const by = auth.actingUserId ?? auth.userId;
@@ -236,6 +247,8 @@ export class JobsService {
 
   async update(id: string, input: JobUpdateInput): Promise<JobDto> {
     await this.prisma.db.$transaction(async (tx) => {
+      // One change to a job at a time: an edit must not land on lines a status change just used.
+      await lockRows(tx, 'jobs', [id]);
       const before = await tx.job.findFirst({ where: { id, deletedAt: null }, include: { lines: true } });
       if (!before) throw new NotFoundException('Job not found');
       if (!EDITABLE_JOB_STATUSES.includes(before.status)) {
@@ -263,7 +276,7 @@ export class JobsService {
       let totals = { subtotalCents: before.subtotalCents, taxCents: before.taxCents, totalCents: before.totalCents };
       if (input.lines) {
         const lines = await this.buildLines(tx, input.lines, pricing);
-        totals = sumLines(lines);
+        totals = withinLimit(sumLines(lines));
         await tx.jobLine.deleteMany({ where: { jobId: id } });
         if (lines.length) await tx.jobLine.createMany({ data: lines.map((l) => ({ ...l, jobId: id })) });
       }
@@ -301,6 +314,7 @@ export class JobsService {
   async changeStatus(id: string, input: JobStatusChangeInput): Promise<JobDto> {
     const auth = requireAuth();
     await this.prisma.db.$transaction(async (tx) => {
+      await lockRows(tx, 'jobs', [id]);
       const before = await tx.job.findFirst({ where: { id, deletedAt: null } });
       if (!before) throw new NotFoundException('Job not found');
       if (before.status === input.to) throw new ConflictException(`The job is already ${JOB_STATUS_LABELS[input.to].toLowerCase()}`);
@@ -368,6 +382,91 @@ export class JobsService {
       if (!before.deletedAt) throw new ConflictException('This job is not deleted');
       const row = await tx.job.update({ where: { id }, data: { deletedAt: null } });
       await this.audit.record(tx, { entityType: 'Job', entityId: id, action: 'restore', before, after: row, locationId: before.locationId });
+    });
+    return this.get(id);
+  }
+
+  /**
+   * Moves a job to another shop (owner only), with its open invoice and any payment made only for
+   * that invoice. A payment that also paid other invoices stays where it was received; paying
+   * another shop's invoice is allowed for the owner anyway. Void invoices and payments stay too:
+   * they are that shop's history. Refused when parts were taken from the old shop's stock (they
+   * left that shop's shelf) or when the invoice or payment is already in QuickBooks.
+   */
+  async move(id: string, input: JobMoveInput): Promise<JobDto> {
+    const auth = requireAuth();
+    const by = auth.actingUserId ?? auth.userId;
+    await this.prisma.db.$transaction(async (tx) => {
+      await lockRows(tx, 'jobs', [id]);
+      const before = await tx.job.findFirst({
+        where: { id, deletedAt: null },
+        include: { location: { select: { name: true } }, invoices: { where: { status: { not: 'VOID' } }, include: { allocations: true } } },
+      });
+      if (!before) throw new NotFoundException('Job not found');
+      const target = await tx.location.findFirst({ where: { id: input.locationId, deletedAt: null }, select: { id: true, name: true } });
+      if (!target) throw new BadRequestException('That shop was not found');
+      if (target.id === before.locationId) throw new ConflictException(`The job is already at ${target.name}`);
+      if (auth.scopeLocationIds !== 'ALL') throw new BadRequestException('To move a job to another shop, switch to “All locations” first');
+
+      const used = new Map<string, number>();
+      for (const m of await tx.stockMovement.findMany({ where: { jobId: id }, select: { itemId: true, quantity: true } })) {
+        used.set(m.itemId, (used.get(m.itemId) ?? 0) + quantityToMilli(m.quantity.toString()));
+      }
+      if ([...used.values()].some((q) => q !== 0)) {
+        throw new ConflictException(
+          `Parts for this job were taken from ${before.location.name}'s stock. Reopen the job so they go back on the shelf, then move it.`,
+        );
+      }
+
+      const invoices = before.invoices;
+      const invoiceIds = invoices.map((i) => i.id);
+      if (invoiceIds.length) await lockRows(tx, 'invoices', invoiceIds);
+      const paymentIds = [...new Set(invoices.flatMap((i) => i.allocations.map((a) => a.paymentId)))];
+      // Void payments keep their allocations; like void invoices, they stay where they are.
+      const payments = await tx.payment.findMany({ where: { id: { in: paymentIds }, voidedAt: null }, include: { allocations: true } });
+      const moving = payments.filter((p) => p.allocations.every((a) => invoiceIds.includes(a.invoiceId)));
+      if (moving.length) await lockRows(tx, 'payments', moving.map((p) => p.id));
+
+      const inQuickBooks = await tx.quickBooksSync.findFirst({
+        where: { entityId: { in: [...invoiceIds, ...moving.map((p) => p.id)] }, status: { not: 'SKIPPED' } },
+        select: { entityType: true, entityId: true },
+      });
+      if (inQuickBooks) {
+        const what = inQuickBooks.entityType === 'Invoice' ? `Invoice #${invoices.find((i) => i.id === inQuickBooks.entityId)?.number}` : 'A payment for it';
+        throw new ConflictException(`${what} is already in QuickBooks under ${before.location.name}, so the job can't be moved.`);
+      }
+
+      // The person assigned stays only if they also work at the new shop.
+      let assignedUserId = before.assignedUserId;
+      if (assignedUserId) {
+        const works = await tx.userLocation.findFirst({ where: { userId: assignedUserId, locationId: target.id }, select: { userId: true } });
+        if (!works) assignedUserId = null;
+      }
+
+      await tx.job.update({ where: { id }, data: { locationId: target.id, assignedUserId } });
+      if (invoiceIds.length) await tx.invoice.updateMany({ where: { id: { in: invoiceIds } }, data: { locationId: target.id } });
+      if (moving.length) await tx.payment.updateMany({ where: { id: { in: moving.map((p) => p.id) } }, data: { locationId: target.id } });
+      await tx.jobNote.create({
+        data: { jobId: id, authorId: by, body: `Moved from ${before.location.name} to ${target.name}: ${input.reason}` },
+      });
+
+      // Shop names, not ids, so the activity log reads plainly. Recorded under both shops, so each
+      // one's activity shows the job leaving or arriving.
+      const fromShop = { shop: before.location.name };
+      const toShop = {
+        shop: target.name,
+        reason: input.reason,
+        ...(before.assignedUserId && !assignedUserId ? { assignedTo: `nobody (they don't work at ${target.name})` } : {}),
+      };
+      for (const locationId of [before.locationId, target.id]) {
+        await this.audit.record(tx, { entityType: 'Job', entityId: id, action: 'move', before: fromShop, after: toShop, locationId });
+      }
+      for (const inv of invoices) {
+        await this.audit.record(tx, { entityType: 'Invoice', entityId: inv.id, action: 'move', before: fromShop, after: { shop: target.name, reason: input.reason }, locationId: target.id });
+      }
+      for (const p of moving) {
+        await this.audit.record(tx, { entityType: 'Payment', entityId: p.id, action: 'move', before: fromShop, after: { shop: target.name, reason: input.reason }, locationId: target.id });
+      }
     });
     return this.get(id);
   }
@@ -536,6 +635,10 @@ export class JobsService {
       const taxable = (l.taxable ?? item?.taxable ?? true) && !p.taxExempt;
       const taxRateBps = taxable ? p.taxRateBps : 0;
       const quantity = String(l.quantity);
+      // Checked before the maths: a huge line would overflow it rather than give a clear message.
+      if ((quantityToMilli(quantity) / 1000) * unitPriceCents > JOB_MAX_TOTAL_CENTS) {
+        throw new BadRequestException(`Line ${index + 1}: the amount is more than ${formatCents(JOB_MAX_TOTAL_CENTS)}`);
+      }
       const amounts = calculateLine({ quantity, unitPriceCents, taxable, taxRateBps });
       return {
         sortOrder: index,

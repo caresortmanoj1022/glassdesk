@@ -21,6 +21,7 @@ import {
   jobCreateSchema,
   jobPhotoCaptionSchema,
   jobListQuerySchema,
+  jobMoveSchema,
   jobNoteCreateSchema,
   jobStatusChangeSchema,
   jobUpdateSchema,
@@ -30,6 +31,7 @@ import {
   type JobNoteCreateInput,
   type JobNoteDto,
   type JobPhotoDto,
+  type JobMoveInput,
   type JobStatusChangeInput,
   type JobSummaryDto,
   type JobUpdateInput,
@@ -81,6 +83,13 @@ export class JobsController {
     @Body(new ZodValidationPipe(jobStatusChangeSchema)) body: JobStatusChangeInput,
   ): Promise<JobDto> {
     return this.jobs.changeStatus(id, body);
+  }
+
+  @RequirePermission('jobs.move')
+  @Post(':id/move')
+  @HttpCode(200)
+  move(@Param('id', UuidPipe) id: string, @Body(new ZodValidationPipe(jobMoveSchema)) body: JobMoveInput): Promise<JobDto> {
+    return this.jobs.move(id, body);
   }
 
   @RequirePermission('jobs.write')
