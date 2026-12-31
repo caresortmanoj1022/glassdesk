@@ -14,8 +14,8 @@ describe('dates', () => {
   });
 
   it('adds the time with AM/PM', () => {
-    expect(formatDateTime('2026-12-28T22:25:00.000Z')).toBe('28/12/2026 3:25 PM');
-    expect(formatDateTime('2026-12-28T07:05:00.000Z')).toBe('28/12/2026 12:05 AM');
+    expect(formatDateTime('2026-07-28T21:25:00.000Z')).toBe('28/07/2026 3:25 PM');
+    expect(formatDateTime('2026-07-28T06:05:00.000Z')).toBe('28/07/2026 12:05 AM');
   });
 
   it('shows a dash for empty or broken values', () => {

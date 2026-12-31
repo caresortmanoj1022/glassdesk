@@ -23,7 +23,7 @@ describe('activity log helpers', () => {
 
   it('shows timestamps in the business time zone', () => {
     // 17:30 UTC is 10:30 AM in Edmonton in winter.
-    expect(formatAuditValue('scheduledStart', '2026-12-17T17:30:00.000Z')).toBe('17/12/2026 10:30 AM');
+    expect(formatAuditValue('scheduledStart', '2026-07-17T16:30:00.000Z')).toBe('17/07/2026 10:30 AM');
   });
 
   it('lists only the fields that changed, without ids or bookkeeping', () => {

@@ -2,7 +2,7 @@
   "name": "glassdesk",
   "private": true,
   "packageManager": "pnpm@9.15.9",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=24.22.1" },
   "scripts": {
     "dev": "pnpm --filter @glassdesk/shared build && pnpm -r --parallel --filter \"./apps/*\" --filter @glassdesk/shared dev",
     "build": "pnpm -r build",

@@ -4,6 +4,7 @@ import { CLIENT_HEADER } from '@glassdesk/shared';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { nodeOffsetMinutes } from '../src/health/clock-check';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PASSWORD } from './fixtures';
 
@@ -51,4 +52,16 @@ export class Client {
 
 export async function loginAs(app: INestApplication, email: string): Promise<Client> {
   return new Client(app).login(email);
+}
+
+/**
+ * The instant of a wall-clock time in Alberta, by this Node's time zone rules (the same rules
+ * the API uses). Tests use it instead of a fixed offset, because Alberta's offset changed:
+ * it stays on UTC-6 all year from November 2026.
+ */
+export function albertaTime(day: string, time = '00:00'): Date {
+  const wall = Date.parse(`${day}T${time}:00Z`);
+  let utc = wall - nodeOffsetMinutes('America/Edmonton', new Date(wall)) * 60_000;
+  utc = wall - nodeOffsetMinutes('America/Edmonton', new Date(utc)) * 60_000;
+  return new Date(utc);
 }

@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { EMAILS, seedFixtures, type Fixtures } from './fixtures';
-import { createApp, loginAs, type Client as TestClient } from './helpers';
+import { albertaTime, createApp, loginAs, type Client as TestClient } from './helpers';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -92,14 +92,14 @@ describe('sales report', () => {
     await invoice({ locationId: fx.locA, issueDate: '2026-12-05', lines: [{ kind: 'SERVICE', cents: 99900 }], status: 'VOID' });
     await invoice({ locationId: fx.locA, issueDate: '2027-01-01', lines: [{ kind: 'SERVICE', cents: 77700 }] });
     await prisma.system.payment.create({
-      data: { locationId: fx.locA, customerId: fx.customer, method: 'CASH', amountCents: 4000, receivedAt: new Date('2026-12-01T07:00:00Z'), recordedById: fx.owner },
+      data: { locationId: fx.locA, customerId: fx.customer, method: 'CASH', amountCents: 4000, receivedAt: albertaTime('2026-12-01', '00:00'), recordedById: fx.owner },
     });
     await prisma.system.payment.create({
       data: { locationId: fx.locA, customerId: fx.customer, method: 'CASH', amountCents: 800, receivedAt: new Date('2026-12-10T18:00:00Z'), recordedById: fx.owner, voidedAt: new Date() },
     });
     // 06:59 UTC on Jan 1 is still Dec 31 in Edmonton.
     await prisma.system.payment.create({
-      data: { locationId: fx.locB, customerId: fx.customer, method: 'CASH', amountCents: 300, receivedAt: new Date('2027-01-01T06:59:00Z'), recordedById: fx.owner },
+      data: { locationId: fx.locB, customerId: fx.customer, method: 'CASH', amountCents: 300, receivedAt: albertaTime('2026-12-31', '23:59'), recordedById: fx.owner },
     });
   });
 

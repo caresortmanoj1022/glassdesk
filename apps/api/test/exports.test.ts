@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { EMAILS, seedFixtures, type Fixtures } from './fixtures';
-import { createApp, loginAs, type Client as TestClient } from './helpers';
+import { albertaTime, createApp, loginAs, type Client as TestClient } from './helpers';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -66,8 +66,8 @@ describe('CSV exports', () => {
   it('filters by day in Alberta time, inclusive of the end day', async () => {
     const o = await ownerAll();
     // 06:59 UTC on Dec 1 is still Nov 30 in Edmonton (UTC−7); 07:00 is midnight Dec 1.
-    await prisma.system.job.update({ where: { id: fx.jobA }, data: { createdAt: new Date('2026-12-01T06:59:00Z') } });
-    await prisma.system.job.update({ where: { id: fx.jobB }, data: { createdAt: new Date('2026-12-02T06:59:00Z') } });
+    await prisma.system.job.update({ where: { id: fx.jobA }, data: { createdAt: albertaTime('2026-11-30', '23:59') } });
+    await prisma.system.job.update({ where: { id: fx.jobB }, data: { createdAt: albertaTime('2026-12-01', '23:59') } });
     let res = await o.get('/exports/jobs.csv?from=2026-12-01&to=2026-12-01');
     expect(res.headers['content-disposition']).toBe('attachment; filename="jobs-all-from-2026-12-01-to-2026-12-01.csv"');
     expect(rows(res.text).slice(1).map((r) => r.split(',')[0])).toEqual(['2']);

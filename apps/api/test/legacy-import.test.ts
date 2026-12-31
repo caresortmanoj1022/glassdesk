@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { importLegacy, type LegacyFiles } from '../src/legacy-import/legacy-import';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { EMAILS, seedFixtures, type Fixtures } from './fixtures';
-import { createApp, loginAs } from './helpers';
+import { albertaTime, createApp, loginAs } from './helpers';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -93,11 +93,11 @@ describe('import from the old system', () => {
     ]);
     expect(paid.notes[0]!.body).toBe('Customer waited');
     expect(paid.statusChanges).toEqual([expect.objectContaining({ fromStatus: null, toStatus: 'PAID', reason: 'Imported from the old system' })]);
-    expect(paid.createdAt.toISOString()).toBe('2026-11-03T19:00:00.000Z'); // midday in Edmonton
+    expect(paid.createdAt.toISOString()).toBe(albertaTime('2026-11-03', '12:00').toISOString()); // midday in Edmonton
 
     const booked = await db.job.findUniqueOrThrow({ where: { number: 1502 } });
     expect(booked).toMatchObject({ status: 'SCHEDULED', locationId: fx.locB, totalCents: 3675 });
-    expect(booked.scheduledStart!.toISOString()).toBe('2027-01-15T17:00:00.000Z');
+    expect(booked.scheduledStart!.toISOString()).toBe(albertaTime('2027-01-15', '10:00').toISOString());
 
     // The unpaid job: its invoice keeps the old number, and the part already paid is a payment.
     const owing = await db.invoice.findFirstOrThrow({ where: { job: { number: 1501 } }, include: { lines: true, allocations: { include: { payment: true } } } });

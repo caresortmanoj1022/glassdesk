@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { EMAILS, seedFixtures, type Fixtures } from './fixtures';
-import { createApp, loginAs } from './helpers';
+import { albertaTime, createApp, loginAs } from './helpers';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -127,7 +127,7 @@ describe('calendar', () => {
 
 describe('opening hours', () => {
   // Alpha opens Mon–Fri, 8:30 to 5. 10 Dec 2026 is a Thursday; Edmonton is UTC−7.
-  const local = (day: string, time: string) => new Date(`${day}T${time}:00-07:00`).toISOString();
+  const local = (day: string, time: string) => albertaTime(day, time).toISOString();
   beforeEach(async () => {
     await prisma.system.location.update({ where: { id: fx.locA }, data: { opensAt: '08:30', closesAt: '17:00', openDays: [1, 2, 3, 4, 5] } });
   });

@@ -8,7 +8,7 @@ Versions are the ones installed on 2 December 2026 (see `pnpm-lock.yaml` for the
 | Layer | Technology | Version |
 |---|---|---|
 | Language | TypeScript | 5.9 |
-| Runtime | Node.js | 24 (20+ supported) |
+| Runtime | Node.js | 24.22.1 or later (older builds have Alberta's clocks an hour out, see below) |
 | Package manager | pnpm workspaces (monorepo) | 9.15 |
 | Frontend | Next.js (App Router) + React | 15.5 / 19.1 |
 | Styling | Tailwind CSS + shadcn-style components (Radix UI) | 4.3 |
@@ -97,3 +97,6 @@ packages/shared  Code used by both: zod schemas, enums, permissions, money/tax h
 | Milestone 8 | QuickBooks Online API (OAuth 2.0) | Accounting sync |
 | Milestone 10 | Production hosting, HTTPS, backups, monitoring (not chosen yet) | Go-live |
 | If the client wants reminders (Q12) | SMS and email provider (not chosen yet) | Appointment and job-done messages |
+
+## Time zone rules
+Alberta stopped turning its clocks back on 1 November 2026 and stays on UTC-6 all year. Node carries its own copy of the time zone rules, so a Node older than 24.22.1 (rules 2026b or earlier) shows every local time an hour out. PostgreSQL 17.12 and current browsers already have the new rule. The API compares its rules with the database's at start-up and on `/health` (`clock: "out-of-date"`), and the e2e tests refuse to run while they differ. Until Node can be updated, `ICU_TIMEZONE_FILES_DIR` can point at a folder with newer ICU `.res` files (from unicode-org/icu-data, `tzdata/icunew/<version>/44/le`).
